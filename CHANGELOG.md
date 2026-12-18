@@ -4,6 +4,12 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.1.3
+
+- Phones and tablets get a notice at the start: the game is made for a computer with a mouse and a
+  keyboard, and there are no touch controls yet. "Continue anyway" closes it.
+- The README links to the playable version on GitHub Pages and says the game needs a computer.
+
 ## 0.1.2
 
 - The browser's right-click menu is blocked from the very first click, anywhere on the page.
