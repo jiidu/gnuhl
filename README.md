@@ -2,6 +2,13 @@
 
 # GnuHL
 
+<h2 align="center"><a href="https://jiidu.github.io/gnuhl/">▶ Play now: jiidu.github.io/gnuhl</a></h2>
+
+> [!IMPORTANT]
+> **GnuHL is made for a computer with a keyboard and a mouse.** Phones and tablets are not
+> supported: there are no touch controls, so the game cannot be played on a touch screen.
+> A gamepad works on a computer as well.
+
 **Open source hockey.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
 First to three goals wins. The game is about the feel: beautiful goals, dekes, saucer passes, tip-ins,
 big saves and bone-crushing hits, not speed or competition. Goalies are AI-controlled and empty
