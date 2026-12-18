@@ -1,0 +1,24 @@
+# Changelog
+
+GnuHL uses [semantic versioning](https://semver.org): the last number grows with fixes and small
+changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
+Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
+
+## 0.1.2
+
+- The browser's right-click menu is blocked from the very first click, anywhere on the page.
+- Space works as the right mouse button (pass, saucer pass, stick on the ice, call for a shot).
+
+## 0.1.1
+
+- Goal replays hide the scoreboard and other panels, so nothing is cut off by the black bars.
+- Simpler end-of-game screen: final score, three stars and three key numbers.
+
+## 0.1.0 – first public prototype
+
+- 2-on-2 hockey against bots: mouse-controlled stick, wrist shots, slapshots, passes, saucer passes,
+  tip-ins, dekes that fake bots and goalies, body checks, sprint with stamina.
+- Goal lamp and horn, celebrations, goal replays, end-of-game fanfare, three stars and stats.
+- 32 teams with real cities and made-up nicknames, intro with the controls and a 3-2-1 countdown.
+- Arena crowd, crowd sounds, music in the menus and stoppages.
+- Online server (authoritative, rooms, limits, admin console), Docker and Caddy setup.
