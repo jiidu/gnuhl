@@ -18,9 +18,11 @@
   const BUTTONS = ['shoot', 'pass', 'check', 'deke'];
 
   const COUNTDOWN = 2.4; // 3-2-1 at every faceoff, 0.8 s a beat, then PUCK OFF
+  const BREAK = 10;      // after a game: the celebration (6.5 s), then this break with the stats before the next game
+  const OVER_TIME = 6.5 + BREAK;
   function create(code) {
     const state = Sim.createState();
-    state.countdown = COUNTDOWN; state.phaseT = COUNTDOWN;
+    state.countdown = COUNTDOWN; state.phaseT = COUNTDOWN; state.overTime = OVER_TIME;
     return { code, state, clients: new Set(), inputs: [null, null, null, null], press: [{}, {}, {}, {}], tick: 0, emptySince: 0 };
   }
 

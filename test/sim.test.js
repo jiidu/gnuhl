@@ -115,3 +115,18 @@ test('a bot with the puck and an open lane in the slot shoots instead of circlin
   }
   assert.ok(shot >= 45, 'shots within a second: ' + shot + '/50');
 });
+
+test('bots have animal names in the snapshot; online rooms take a break after a game', () => {
+  const s = Sim.createState(), n = Sim.snapshot(s).n;
+  assert.strictEqual(new Set(n).size, 4);
+  for (const name of n) assert.ok(name.length > 0 && name.length <= 14, name);
+  s.players[0].bot = false; s.players[0].name = 'Jiidu';
+  assert.strictEqual(Sim.snapshot(s).n[0], 'Jiidu');
+  const Room = require('../public/room.js');
+  const r = Room.create('BREAK'); const st = r.state;
+  st.phase = 'goal'; st.phaseT = 0.01; st.score = [Sim.K.WIN_GOALS, 0];
+  Room.step(r, DT);
+  assert.strictEqual(st.phase, 'over');
+  assert.ok(Sim.snapshot(st).ot > 16);                   // 6.5 s celebration + 10 s break
+  assert.strictEqual(Sim.createState().overTime, undefined);
+});

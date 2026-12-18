@@ -584,11 +584,11 @@
     const top = py - spr.height + 1, cy = top + 17;
     ctx.drawImage(spr, px - 15, top);
     if (pose === 1) { // glove stretched out to the left
-      ctx.fillStyle = '#000'; ctx.fillRect(px - 21, cy - 2, 8, 6); ctx.fillRect(px - 31, cy - 5, 11, 12);
-      ctx.fillStyle = P.J; ctx.fillRect(px - 20, cy - 1, 7, 4);
-      ctx.fillStyle = P.G; ctx.fillRect(px - 30, cy - 4, 9, 10);
-      ctx.fillStyle = '#fcfcfc'; ctx.fillRect(px - 28, cy - 1, 4, 4);
-      ctx.fillStyle = '#fcfcfc'; ctx.fillRect(px - 35, cy - 2, 3, 1); ctx.fillRect(px - 34, cy + 3, 2, 1);
+      ctx.fillStyle = '#000'; ctx.fillRect(px - 20, cy - 2, 7, 6); ctx.fillRect(px - 28, cy - 4, 9, 10);
+      ctx.fillStyle = P.J; ctx.fillRect(px - 19, cy - 1, 6, 4);
+      ctx.fillStyle = P.G; ctx.fillRect(px - 27, cy - 3, 7, 8);
+      ctx.fillStyle = '#fcfcfc'; ctx.fillRect(px - 25, cy - 1, 3, 3);
+      ctx.fillStyle = '#fcfcfc'; ctx.fillRect(px - 32, cy - 2, 3, 1); ctx.fillRect(px - 31, cy + 3, 2, 1);
     } else if (pose === 2) { // blocker punched out to the right
       ctx.fillStyle = '#000'; ctx.fillRect(px + 13, cy - 2, 8, 6); ctx.fillRect(px + 20, cy - 7, 10, 15);
       ctx.fillStyle = P.J; ctx.fillRect(px + 13, cy - 1, 7, 4);
@@ -712,8 +712,20 @@
       }
       ty -= 11;
     }
+    // Every player's name in quiet white: a soft shadow instead of an outline, a little see-through
     const nm = v.n[i];
-    if (nm && i !== mySlot) text(nm.slice(0, 10), px - (textW(nm.slice(0, 10)) >> 1), ty - 6, TEAMS[team].tag);
+    if (nm) {
+      const str = nm.slice(0, 14).toUpperCase(), x0 = px - (textW(str) >> 1), y0 = ty - 6;
+      ctx.globalAlpha = 0.7;
+      for (const [col, dx, dy] of [['#000', 1, 1], ['#fff', 0, 0]]) {
+        ctx.fillStyle = col;
+        for (let k = 0; k < str.length; k++) {
+          const gl = FONT[str[k]]; if (!gl) continue;
+          for (let bb = 0; bb < 15; bb++) if (gl[bb] === '1') ctx.fillRect(x0 + dx + k * 4 + (bb % 3), y0 + dy + ((bb / 3) | 0), 1, 1);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // Skate marks, snow spray and the scrape sound of each push
@@ -817,13 +829,16 @@
   // Former speech shouts are now growls
   function shout(_, urgent) { growl(urgent ? 'bark' : 'roar'); }
   function grunt(vol) { growl('grunt', vol); }
-  // ---------------- Background rock (synthesized, no audio files) ----------------
+  // ---------------- Theme music (synthesized, no audio files) ----------------
+  // An original big-game theme: brass horns over heavy power chords, a steady backbeat, toms and
+  // a soft string pulse, in D major with the bold flat-six and flat-seven chords. Weighty but
+  // upbeat, nothing high and busy. 8 bars of 16th-note steps, then it starts over.
   const music = { on: true, playing: false, next: 0, step: 0, out: null, noise: null, dist: null };
-  const BPM = 126, S16 = 60 / BPM / 4, PROG = [40, 40, 43, 38];
+  const BPM = 120, S16 = 60 / BPM / 4;
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   function startMusic() {
     if (!ac || music.playing || !music.on) return;
-    music.out = ac.createGain(); music.out.gain.value = 0.22; music.out.connect(ac.destination);
+    music.out = ac.createGain(); music.out.gain.value = 0.3; music.out.connect(ac.destination);
     const len = ac.sampleRate * 0.3, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     music.noise = b;
@@ -838,28 +853,74 @@
     if (o) { const t = ac.currentTime; o.gain.setValueAtTime(o.gain.value, t); o.gain.linearRampToValueAtTime(0, t + 0.6); setTimeout(() => o.disconnect(), 700); }
   }
   function env(node, t, peak, dur) { node.gain.setValueAtTime(0.0001, t); node.gain.exponentialRampToValueAtTime(peak, t + 0.005); node.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
-  function kick(t) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.14); env(g, t, 0.9, 0.18); o.connect(g).connect(music.out); o.start(t); o.stop(t + 0.2); }
-  function noiseHit(t, hp, peak, dur) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = music.noise; f.type = 'highpass'; f.frequency.value = hp; env(g, t, peak, dur); s.connect(f).connect(g).connect(music.out); s.start(t); s.stop(t + dur + 0.02); }
-  function bass(t, m, dur) { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'square'; o.frequency.value = mtof(m); f.type = 'lowpass'; f.frequency.value = 500; env(g, t, 0.22, dur); o.connect(f).connect(g).connect(music.out); o.start(t); o.stop(t + dur + 0.02); }
-  function guitar(t, m, dur, vol) {
+  function kick(t, v) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.2); env(g, t, 0.95 * (v || 1), 0.32); o.connect(g).connect(music.out); o.start(t); o.stop(t + 0.35); }
+  function noiseHit(t, hp, peak, dur, lp) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = music.noise; s.loop = true; f.type = 'highpass'; f.frequency.value = hp; f2.type = 'lowpass'; f2.frequency.value = lp || 9000; env(g, t, peak, dur);
+    s.connect(f).connect(f2).connect(g).connect(music.out); s.start(t); s.stop(t + dur + 0.02);
+  }
+  // A big, dark snare on the third beat (half time): body plus a long, filtered tail
+  const snare = (t, v) => { noiseHit(t, 700, 0.32 * v, 0.32, 5000); const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.08); env(g, t, 0.2 * v, 0.12); o.connect(g).connect(music.out); o.start(t); o.stop(t + 0.15); };
+  // Floor toms / taiko: a deep pitched thump
+  function tom(t, f0, v) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f0 * 1.5, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.06); env(g, t, 0.55 * v, 0.45); o.connect(g).connect(music.out); o.start(t); o.stop(t + 0.5); noiseHit(t, 150, 0.06 * v, 0.08, 1200); }
+  function timp(t, m, v) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(mtof(m) * 1.04, t); o.frequency.exponentialRampToValueAtTime(mtof(m), t + 0.08); env(g, t, 0.5 * v, 1.1); o.connect(g).connect(music.out); o.start(t); o.stop(t + 1.15); }
+  function bass(t, m, dur) { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = mtof(m); f.type = 'lowpass'; f.frequency.value = 320; env(g, t, 0.34, dur); o.connect(f).connect(g).connect(music.out); o.start(t); o.stop(t + dur + 0.02); }
+  // Power chord: root, fifth and octave through a soft overdrive, filtered dark
+  function power(t, m, dur, v) {
     const ws = ac.createWaveShaper(), f = ac.createBiquadFilter(), g = ac.createGain();
-    ws.curve = music.dist; f.type = 'lowpass'; f.frequency.value = 2200; env(g, t, 0.09 * vol, dur);
-    for (const iv of [0, 7, 12]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m + iv); o.detune.value = (Math.random() - 0.5) * 12; o.connect(ws); o.start(t); o.stop(t + dur + 0.02); }
+    ws.curve = music.dist; f.type = 'lowpass'; f.frequency.value = 1100; f.Q.value = 0.7;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07 * v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.03 * v, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const iv of [0, 7, 12]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m + iv); o.detune.value = (Math.random() - 0.5) * 10; o.connect(ws); o.start(t); o.stop(t + dur + 0.02); }
     ws.connect(f).connect(g).connect(music.out);
   }
-  function lead(t, m, dur) { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'square'; o.frequency.value = mtof(m); f.type = 'lowpass'; f.frequency.value = 2600; env(g, t, 0.05, dur); o.connect(f).connect(g).connect(music.out); o.start(t); o.stop(t + dur + 0.02); }
-  const ARP = [0, 7, 12, 7, 0, 7, 12, 14];
+  // Strings: a soft eighth-note pulse, two detuned saws through a dark filter
+  function strings(t, m, dur, v) {
+    const f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.value = 1200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 * v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const dt of [-7, 7]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = dt; o.connect(f); o.start(t); o.stop(t + dur + 0.02); }
+    f.connect(g).connect(music.out);
+  }
+  // Horns: detuned saws, a swell and a filter that opens only half way to bright
+  function horn(t, notes, dur, v) {
+    const f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(320, t); f.frequency.exponentialRampToValueAtTime(2000, t + 0.07); f.frequency.exponentialRampToValueAtTime(1100, t + Math.max(0.1, dur * 0.7));
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.06); g.gain.setValueAtTime(v * 0.9, t + Math.max(0.07, dur - 0.1)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+    for (const m of notes) for (const dt of [-8, 0, 8]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = dt; o.connect(f); o.start(t); o.stop(t + dur + 0.15); }
+    f.connect(g).connect(music.out);
+  }
+  // Chords per bar: root (low MIDI) and the third above it: D Bb F C | D Bb C D
+  const ROOTS = [38, 34, 41, 36, 38, 34, 36, 38], THIRDS = [4, 4, 4, 4, 4, 4, 4, 4];
+  // The theme for the horns: [step in the bar, MIDI note, length in steps]. One simple motif, long-short-long,
+  // stated twice: first it climbs and settles, then it climbs higher and comes home to D.
+  const THEME = [
+    [[0, 62, 6], [6, 66, 2], [8, 69, 8]],
+    [[0, 70, 6], [6, 69, 2], [8, 65, 8]],
+    [[0, 69, 6], [6, 67, 2], [8, 65, 8]],
+    [[0, 67, 16]],
+    [[0, 62, 6], [6, 66, 2], [8, 69, 8]],
+    [[0, 70, 6], [6, 72, 2], [8, 74, 8]],
+    [[0, 76, 6], [6, 74, 2], [8, 72, 8]],
+    [[0, 74, 16]],
+  ];
   function scheduleMusic() {
     if (!music.playing || !ac) return;
     while (music.next < ac.currentTime + 0.25) {
-      const st = music.step % 64, bar = (st / 16) | 0, s = st % 16, t = music.next, root = PROG[bar];
-      if (s === 0 || s === 8 || s === 10) kick(t);
-      if (s === 4 || s === 12) { noiseHit(t, 1200, 0.35, 0.13); }
-      if (s % 2 === 0) noiseHit(t, 7000, 0.07, 0.03);
-      if (s % 2 === 0) bass(t, root + (s === 6 || s === 14 ? 12 : 0), S16 * 1.8);
-      if (s === 0 || s === 8) guitar(t, root + 12, S16 * 6, 1);
-      else if (s % 2 === 0 && (bar === 1 || bar === 3)) guitar(t, root + 12, S16 * 0.8, 0.6);
-      if (s % 2 === 0) lead(t, root + 24 + ARP[(s / 2) | 0] + (bar === 3 && s >= 8 ? 2 : 0), S16 * 1.6); // title theme melody
+      const st = music.step % 128, bar = (st / 16) | 0, s = st % 16, t = music.next, root = ROOTS[bar];
+      // Drums: heavy kick on 1, the "and" of 2 and 3, a dark snare on 2 and 4, toms walking into each new line
+      if (s === 0 || s === 6 || s === 8) kick(t, s ? 0.8 : 1);
+      if ((s === 4 || s === 12) && !((bar === 3 || bar === 7) && s === 12)) snare(t, s === 12 ? 1 : 0.85);
+      if (bar === 3 || bar === 7) { if (s === 12 || s === 13) tom(t, 110, 0.8); if (s === 14 || s === 15) tom(t, 82, 0.9); }
+      if (s === 4 || s === 12) noiseHit(t, 5000, 0.035, 0.09, 9000); // a quiet closed hat on the off-beats, nothing ticking
+      if (s === 0 && (bar === 0 || bar === 4)) noiseHit(t, 2500, 0.14, 1.6, 8000); // a dark crash
+      if (s === 0) timp(t, root + 12, bar === 0 || bar === 4 ? 1 : 0.55);
+      // Bass on eighths, power chords on 1 and 3 with a push on the "and" of 4
+      if (s % 2 === 0) bass(t, root, S16 * 1.8);
+      if (s === 0 || s === 8) power(t, root + 12, S16 * 7.5, 0.85);
+      if (s === 14) power(t, root + 12, S16 * 1.5, 0.6);
+      // The string pulse: root and third, on the eighths
+      if (s % 2 === 0) strings(t, root + 24 + (s % 4 ? THIRDS[bar] : 0), S16 * 1.6, s % 8 === 0 ? 1 : 0.75);
+      // Horns: the theme doubled an octave below
+      for (const [ns, m, len] of THEME[bar]) if (ns === s) horn(t, [m, m - 12], S16 * len * 0.97, 0.12);
       music.next += S16; music.step++;
     }
   }
@@ -1138,7 +1199,10 @@
     const rows = [['SHOTS', stats.sog[0], stats.sog[1]], ['HITS', hits(0), hits(1)], ['SAVES', stats.sv[0], stats.sv[1]]];
     $('team-stats').innerHTML = rows.map(([k, a, b]) => `<tr><td class="n${a > b ? ' lead' : ''}">${a}</td><td class="k">${k}</td><td class="n${b > a ? ' lead' : ''}">${b}</td></tr>`).join('');
     if (counted()) paused = true;
-    statsAuto = 30;
+    // Online: the room's break decides when the next game starts; the button leaves for the menu
+    statsAuto = netGame() ? 0 : 30;
+    $('btn-stats-ok').textContent = netGame() ? 'BACK TO MENU' : 'CONTINUE';
+    $('stats-auto').textContent = '';
     show('stats');
   }
   // Online and hosted games go on with the next game; the others go back to the menu
@@ -1146,6 +1210,12 @@
   function statsDone() {
     if (!netGame()) return leaveStats();
     statsAuto = 0; overInfo = null; stats = blankStats(); show('');
+  }
+  // The break after an online game: count down to the next one, and close the stats when it starts
+  function netBreak(v) {
+    if (screen !== 'stats' || !netGame()) return;
+    if (v.ph === 'over') setText($('stats-auto'), 'ot', v.ot > 0 ? 'NEXT GAME IN ' + Math.ceil(v.ot) : '');
+    else statsDone();
   }
   function leaveStats() {
     statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = ''; netBeat = ''; hold = false; foDone = false;
@@ -1171,6 +1241,7 @@
     if (bannerT > 0 && (bannerT -= dt) <= 0) hud.banner.hidden = true;
     tickIntro(dt);
     if (statsAt > 0 && time >= statsAt) showStats();
+    netBreak(v);
     if (screen === 'stats' && statsAuto > 0) { statsAuto -= dt; $('stats-auto').textContent = (netGame() ? 'NEXT GAME IN ' : 'BACK TO THE MENU IN ') + Math.ceil(statsAuto); if (statsAuto <= 0) statsDone(); }
     // Crowd murmur: louder when the puck is near a net, during goals and at the end of a game
     let crowdLevel = 0;
@@ -1768,7 +1839,7 @@
   }
   $('btn-look').addEventListener('click', () => { setGnus(!gnus); syncToggles(); });
   document.querySelectorAll('.snd').forEach(b => b.addEventListener('click', () => { soundOn = !soundOn; syncToggles(); }));
-  $('btn-stats-ok').addEventListener('click', () => statsDone());
+  $('btn-stats-ok').addEventListener('click', () => (netGame() ? leaveStats() : statsDone()));
   document.querySelectorAll('.mus').forEach(b => b.addEventListener('click', () => { unlockAudio(); music.on = !music.on; syncToggles(); menuMusic(); }));
   // Music plays in the menus, on the pause screen, in goal replays and in every stoppage. Never while the puck is live.
   function wantMusic() {
