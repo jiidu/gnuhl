@@ -40,7 +40,7 @@
     return {
       i, team, x: 0, z: 0, vx: 0, vz: 0, fx: 0, fz: team === 0 ? -1 : 1,
       stun: 0, checkCd: 0, checkT: 0, dekeCd: 0, dekeT: 0, side: 1, windup: -1, passWind: -1,
-      deflect: false, prev: {}, name: '', bot: true, charge: -1, skate: 0, lean: 0, swingT: 0, swingCd: 0, stamina: 1, sprinting: false, helmet: true, ai: { wind: -1, passHold: 0 }, aimed: false, sweep: 0, sox: 0, soz: team === 0 ? -7 : 7,
+      deflect: false, prev: {}, name: '', bot: true, charge: -1, skate: 0, lean: 0, swingT: 0, swingCd: 0, stamina: 1, sprinting: false, helmet: true, ai: { wind: -1, passHold: 0, ownSince: -1 }, aimed: false, sweep: 0, sox: 0, soz: team === 0 ? -7 : 7,
     };
   }
 
@@ -66,7 +66,8 @@
     s.goalies[0].x = MID; s.goalies[0].z = GOALS[0].z + 4; s.goalies[1].x = MID; s.goalies[1].z = GOALS[1].z - 4;
     for (const g of s.goalies) { g.pose = 0; g.poseT = 0; g.hold = 0; }
     Object.assign(s.puck, { x: MID, z: L / 2, vx: 0, vz: 0, owner: -1, shooter: -1, shotT: 9, block: 0, deflected: false, isPass: false, kind: '', checked: [false, false], touches: [], frozen: 0, air: 0, airT: 0, saucerAssist: false, shotH: 0, hz0: 0, hdist: 1 });
-    s.phase = 'faceoff'; s.phaseT = 1.2;
+    // countdown: an online room holds every faceoff for 3-2-1 (s.countdown seconds); locally the browser counts
+    s.phase = 'faceoff'; s.phaseT = s.countdown || 1.2;
   }
 
   function ev(s, e) { s.events.push(e); }
@@ -161,7 +162,10 @@
       // Human: the puck goes where the mouse points
       tx = p.x + p.aimX - s.puck.x; tz = p.z + p.aimZ - s.puck.z;
     } else if (p.bot) {
-      tx = MID + (Math.random() * 2 - 1) * 9 - p.x; tz = g.z - p.z;
+      // Bots shoot for the side the goalie leaves open, or anywhere on the net when he is square
+      const gk = s.goalies[p.team], off = gk.x - MID;
+      const side = Math.abs(off) > 1.5 && Math.random() < 0.4 ? -Math.sign(off) : (Math.random() < 0.5 ? -1 : 1);
+      tx = MID + side * Math.random() * 8 - p.x; tz = g.z - p.z;
     } else { tx = p.fx; tz = p.fz; }
     // Height comes from the charge: past the halfway mark the slapshot starts to rise
     const c01 = slap ? Math.min(1, (charge - K.SLAP_HOLD) / 0.8) : 0;
@@ -657,6 +661,17 @@
     ai.cool = K.BOT_THINK * (0.6 + Math.random() * 0.8); ai.last = inp;
     return inp;
   }
+  // Is the line from the bot's puck to (tx, tz) free of opposing skaters?
+  function laneOpen(s, p, tx, tz) {
+    const sx = s.puck.x, sz = s.puck.z, lx = tx - sx, lz = tz - sz, L2 = lx * lx + lz * lz || 1;
+    for (const o of s.players) {
+      if (o.team === p.team || o.stun > 0) continue;
+      const t = ((o.x - sx) * lx + (o.z - sz) * lz) / L2;
+      if (t <= 0 || t >= 1) continue;
+      if (hyp(sx + lx * t - o.x, sz + lz * t - o.z) < 7) return false;
+    }
+    return true;
+  }
   function botDecide(s, i) {
     const p = s.players[i], pk = s.puck;
     const inp = { mx: 0, mz: 0, shoot: false, pass: false, check: false, deke: false, deflect: false };
@@ -706,9 +721,19 @@
           ai.wind = 0.22 + Math.random() * 0.25; inp.shoot = true; const ms = stickPt(mate); go(ms.x, ms.z, 1); return inp;
         }
       }
-      if (facingGoal && dGoal < 58 && ax < 34 && Math.random() < 0.08) { inp.shoot = true; ai.wind = 0.03; go(MID, G.z, 1); return inp; }
-      if (facingGoal && dGoal >= 58 && dGoal < 125 && ax < 48 && Math.random() < (mate.deflect ? 0.05 : 0.015)) {
-        ai.wind = 0.45 + Math.random() * 0.4; inp.shoot = true; go(MID, G.z, 1); return inp;
+      // Shoot when there is a chance: in front of the goal, not from a bad angle, and nobody in the
+      // lane. The longer the bot has carried the puck in the zone, the readier it is to let one go.
+      if (ai.ownSince < 0) ai.ownSince = s.t;
+      const front = (p.z - G.z) * G.dir, held = s.t - ai.ownSince;
+      const angleOk = front > 6 && ax < 12 + front * 0.75;
+      const open = laneOpen(s, p, MID, G.z);
+      if (angleOk && dGoal < 62) {
+        const chance = open ? 0.5 : (held > 2 ? 0.12 : 0.03);
+        if (Math.random() < chance) { inp.shoot = true; ai.wind = 0.03; go(MID, G.z, 1); return inp; }
+      } else if (angleOk && dGoal < 125) {
+        const chance = open ? (mate.deflect ? 0.2 : 0.09) + (held > 2.5 ? 0.1 : 0) : (held > 4 ? 0.06 : 0.01);
+        // Mostly a quick wrist shot; now and then a slapshot, more often when the teammate waits for a tip
+        if (Math.random() < chance) { ai.wind = Math.random() < (mate.deflect ? 0.5 : 0.25) ? 0.45 + Math.random() * 0.4 : 0.03; inp.shoot = true; go(MID, G.z, 1); return inp; }
       }
       if (blocker) {
         if (p.dekeCd <= 0 && Math.random() < 0.12) inp.deke = true;
@@ -720,6 +745,7 @@
       return inp;
     }
 
+    ai.ownSince = -1;
     const carrier = pk.owner >= 0 ? s.players[pk.owner] : null;
     inp.sprint = p.stamina > 0.75 && !carrier && hyp(p.x - pk.x, p.z - pk.z) > 35;
     if (!carrier && pk.shooter === mate.i && pk.shotT < 1.0 && pk.kind !== 'pass' && Math.abs(p.z - G.z) < 35) {
@@ -755,7 +781,7 @@
   function snapshot(s) {
     const pk = s.puck;
     return {
-      c: r1(s.clock), ph: s.phase, sc: s.score.slice(),
+      c: r1(s.clock), ph: s.phase, sc: s.score.slice(), ft: s.phase === 'faceoff' ? r1(s.phaseT) : 0, // ft: faceoff time left, for the 3-2-1
       cel: s.phase === 'goal' ? s.lastGoal ?? -1 : s.phase === 'over' ? s.winner ?? -1 : -1, // team that is celebrating
       pk: [r1(pk.x), r1(pk.z), pk.owner, pk.air > 0 ? r1(Math.sin(Math.PI * (1 - pk.air / pk.airT)) * 7) : pk.owner < 0 && pk.shotH > 0 ? r1(pk.shotH * 13 * Math.min(1, Math.abs(pk.z - pk.hz0) / pk.hdist)) : 0],
       p: s.players.map(p => [r1(p.x), r1(p.z), r2(p.fx), r2(p.fz), p.stun > 0 ? 1 : 0, p.side,
@@ -775,7 +801,7 @@
   // the snapshot format change.
   const PROTOCOL = 2; // 2: a spectator is moved into a freed player slot ('slot' message)
   // Game version (semantic versioning). Kept in step with package.json by scripts/bump-version.js.
-  const VERSION = '0.4.2';
+  const VERSION = '0.4.3';
   // Rules a server may override in its config (numbers only); see server.config.example.json
   const RULE_KEYS = ['WIN_GOALS', 'GOAL_PAUSE', 'ACC', 'MAXV', 'MAXV_PUCK', 'WRIST_V', 'SLAP_MIN', 'SLAP_MAX', 'PASS_V', 'SAUCER_V',
     'CHECK_CD', 'STUN', 'SPRINT_MAX', 'STAM_DRAIN', 'STAM_REGEN', 'GOALIE_V', 'BOT_SPEED', 'BOT_THINK', 'BOT_STEAL', 'STEAL'];

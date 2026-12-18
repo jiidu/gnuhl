@@ -17,8 +17,11 @@
   const SLOT_ORDER = [0, 2, 1, 3]; // fill the teams evenly: home, away, home, away
   const BUTTONS = ['shoot', 'pass', 'check', 'deke'];
 
+  const COUNTDOWN = 2.4; // 3-2-1 at every faceoff, 0.8 s a beat, then PUCK OFF
   function create(code) {
-    return { code, state: Sim.createState(), clients: new Set(), inputs: [null, null, null, null], press: [{}, {}, {}, {}], tick: 0, emptySince: 0 };
+    const state = Sim.createState();
+    state.countdown = COUNTDOWN; state.phaseT = COUNTDOWN;
+    return { code, state, clients: new Set(), inputs: [null, null, null, null], press: [{}, {}, {}, {}], tick: 0, emptySince: 0 };
   }
 
   // Letters, digits, Finnish letters, dash and space, at most 12; a guest name when empty or banned

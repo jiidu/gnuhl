@@ -1,6 +1,6 @@
 {
   "name": "gnuhl",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "GnuHL – violent 2-on-2 pixel hockey in the browser, with bots and online play",
   "private": true,
   "license": "GPL-3.0-or-later",

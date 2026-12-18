@@ -4,6 +4,15 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.3
+
+- Online and hosted games count 3-2-1 PUCK OFF! at every faceoff too: the room holds the faceoff
+  and tells every player how long is left, so everyone sees the same countdown.
+- A hosted game goes on when the host's tab is in the background (it no longer freezes for the others).
+- Bots shoot when they have a chance: in front of the net, from a fair angle and with an open lane,
+  instead of circling with the puck. They aim more often for the side the goalie leaves open.
+  In bot-vs-bot games, shots went from about 3 to 10 a minute and goals from about 1.2 to 2.2.
+
 ## 0.4.2
 
 - HOST on the MULTIPLAYER screen starts a game in your browser tab: it shows up in the list, and
