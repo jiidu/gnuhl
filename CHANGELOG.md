@@ -4,6 +4,20 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.5
+
+- Long shots are harder to score: a human shooter's edge now holds only up close, and from far
+  out the goalie has time to cover the corners. A blue-line slapshot with a defender in front
+  went from about 21 % to 4 %. Every shot on target still has at least a 10 % chance.
+- Bots sprint more: with the puck into open ice, after an opposing carrier and back on defence.
+- After an online game, the stats screen is a 10-second break: BACK TO MENU leaves, otherwise the
+  next game starts for everyone at the same moment.
+- Every player's name shows above their head in quiet white, your own and the bots' too.
+- Bots get animal names for each game, such as Grumpy Gnu, Turbo Tux or Noble Narwhal.
+- The goalie's outstretched glove is smaller.
+- New theme music: an original big-game theme with low brass horns, power chords, toms and a
+  string pulse, in place of the old rock loop.
+
 ## 0.4.4
 
 - The MULTIPLAYER screen is laid out in two boxes: JOIN A GAME (the list, refresh, and the room and
