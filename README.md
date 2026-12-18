@@ -81,6 +81,12 @@ single-file version on every push to `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 The server serves the game page and runs the rooms, so players only need your address.
 
+Each room has four player places, two per team, and AI goalies. Bots play the empty places. A player
+who joins takes a bot's place at once, even in the middle of a game; the places fill home, away,
+home, away. When a player leaves, the spectator who has waited longest takes the place, or a bot if
+nobody is waiting. A full room takes up to eight spectators. An empty room stops and closes after a
+minute. Players meet only in the same room (`PUBLIC` by default).
+
 ```bash
 npm install
 cp server.config.example.json server.config.json   # optional, edit to taste
@@ -95,6 +101,12 @@ To show your server in the game's MULTIPLAYER list, set `"publicUrl": "wss://gnu
 in `server.config.json`. The address must be `wss://` on a domain (the Docker + Caddy setup above),
 because the game on an HTTPS page can only connect to secure servers. The list itself is a
 Cloudflare Worker in `master/`.
+
+**From home without a domain**, `scripts/tunnel-server.sh` runs a server on port 3100 behind a
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
+(needs `cloudflared`) and puts it on the list. Quick tunnels have no uptime guarantee: in our
+test the tunnel connected but its address never started to work, so the server did not get on the
+list. Players on the same home network can always join at `http://<your-local-IP>:3100`.
 
 `server.config.json` sets the server name and message, port, password, limits (rooms, spectators,
 connections and messages per address), banned nickname words and gameplay `rules`

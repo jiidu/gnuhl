@@ -4,6 +4,15 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.1
+
+- When a player leaves an online game, the spectator who has waited longest takes their place
+  instead of a bot. Network protocol 2: browser and server must both be 0.4.1 or newer.
+- `scripts/tunnel-server.sh` runs a server from home behind a Cloudflare quick tunnel and puts it
+  on the server list.
+- The README explains how rooms fill with players, bots and spectators, and what we learned when
+  hosting a test server from home.
+
 ## 0.4.0
 
 - Server list: MULTIPLAYER on the title screen shows the game servers that are online, with
