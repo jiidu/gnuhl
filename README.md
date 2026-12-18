@@ -15,7 +15,8 @@ title screen switches to human players). Goalies are AI-controlled and empty slo
 
 <p align="center"><img src="docs/gameplay.png" width="60%" alt="Gameplay: gnus on the ice in GnuTV"> <img src="docs/title.png" width="35%" alt="Title screen"></p>
 
-> Early prototype. Single player against bots works; online multiplayer is in the code but untested.
+> Early prototype. Single player, GnuTV and multiplayer work. Multiplayer has so far been tested
+> between browsers on one computer, not yet between players on different networks.
 
 ## Running
 
@@ -30,14 +31,37 @@ Open **http://localhost:3000**.
 
 - **Single player**: pick your team and the opponent from 32 teams; you and a bot teammate play two bots.
 - **GnuTV**: watch a game between two random teams where every player is a bot.
-- **Multiplayer**: press **HOST** to start a game in your browser tab for your friends, or join a
-  game or a server from the list. Nothing to install and no ports to open; the host keeps the tab open.
-  The game then runs directly between the browsers (WebRTC). A few strict networks block direct
-  connections, so now and then a player cannot get in.
+- **Multiplayer**: host a game for your friends in your browser tab, or join one from the list.
+  See [Playing with friends](#playing-with-friends).
 
 `npm run build` makes a single-file version, `dist/gnuhl.html`, that works without a server (bots only).
 Teams use real city names with made-up nicknames and their colours only. GnuHL is not affiliated
 with any league or team.
+
+## Playing with friends
+
+Nothing to install and no ports to open: the game runs in the host's browser tab, and the others
+connect to it directly (WebRTC).
+
+**Host a game**
+
+1. Open [jiidu.github.io/gnuhl](https://jiidu.github.io/gnuhl/) and choose **MULTIPLAYER**.
+2. Type your name, and a password if you want to keep strangers out.
+3. Press **HOST**. The game starts at once with bots in the empty places, and its code is shown at the top.
+4. **Keep the tab open.** Closing it ends the game for everyone.
+
+**Join a game**
+
+1. Choose **MULTIPLAYER** and type your name.
+2. Pick the game from the list (it shows the host's name and the code), type the password if it
+   has one, and press **JOIN**.
+3. You take a bot's place right away. The places fill home, away, home, away. A fifth player
+   watches and takes the next place that frees up.
+
+Everyone needs the same version of the game: reload the page if the list says OTHER VERSION.
+If you cannot get in ("Could not connect to the host"), your network or the host's blocks direct
+connections. This happens on some workplace and mobile networks. Try another network, or let
+someone else host.
 
 ## Controls
 
@@ -109,9 +133,19 @@ Cloudflare Worker in `master/`.
 
 **From home without a domain**, `scripts/tunnel-server.sh` runs a server on port 3100 behind a
 [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
-(needs `cloudflared`) and puts it on the list. Quick tunnels have no uptime guarantee: in our
-test the tunnel connected but its address never started to work, so the server did not get on the
-list. Players on the same home network can always join at `http://<your-local-IP>:3100`.
+and puts it on the list. Install `cloudflared` first (for example `brew install cloudflared`, or
+see Cloudflare's downloads). Then:
+
+```bash
+NAME="Friday hockey" scripts/tunnel-server.sh   # Ctrl+C stops the server and the tunnel
+```
+
+The address changes on every start. Quick tunnels have no uptime guarantee: in our test the
+address took several minutes to start working, so the server appeared on the list only after
+that. Players on the same home network can always join at `http://<your-local-IP>:3100`.
+
+After updating GnuHL, restart your server. Browsers and the server must run the same network
+protocol, and a server with an older one shows as OTHER VERSION in the list.
 
 `server.config.json` sets the server name and message, port, password, limits (rooms, spectators,
 connections and messages per address), banned nickname words and gameplay `rules`
@@ -125,6 +159,10 @@ the server's name, version and player counts as JSON.
 ## Known limitations
 
 - No client-side prediction yet, so online play is laggy on a high ping.
+- A hosted game ends when the host closes the tab, and the host runs the game, so the game is
+  only as fair and as steady as the host's browser.
+- No relay (TURN) for hosted games yet, so players on networks that block direct connections
+  cannot join them.
 - No offsides, penalties or fights yet.
 - No matchmaking yet.
 - No touch controls, so no mobile play.
