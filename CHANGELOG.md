@@ -4,6 +4,12 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.8
+
+- Goal replays have their own tense music: a pulsing low ostinato over a pedal D, a heartbeat
+  kick, high strings creeping up by half steps and a riser into the top of every 4 bars. It fades
+  in under the goal horn; the theme comes back after the replay.
+
 ## 0.4.7
 
 - The intro with the matchup and the controls stays until you are ready: click, press Enter or
