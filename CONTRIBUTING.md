@@ -17,7 +17,18 @@ npm run build      # single-file version into dist/gnuhl.html
 - `public/sim.js` is the game itself: physics, rules, goalies and bots. It runs both in the
   browser and on the server, so keep it free of browser- and Node-only APIs.
 - `public/game.js` is everything the player sees and hears: drawing, sound, menus and input.
+- `public/room.js` is one online game room: player places, bots, spectators and snapshots.
+  The server and a browser that hosts a game (HOST) both run it.
 - `server.js` is the online server. It runs `sim.js` and is the referee in online games.
+- `master/` is the server list and the meeting point for hosted games, a Cloudflare Worker.
+
+## Branches
+
+- `main` is the released game: every push to it publishes the game on GitHub Pages.
+- Work goes to `dev`. A pull request from `dev` to `main` releases it.
+- Pull requests are merged with a merge commit (squash and rebase are turned off), so `dev`
+  and `main` keep the same history. After a merge, `dev` is moved up to `main`.
+- For a contribution from a fork, open the pull request against `dev`.
 
 ## Guidelines
 
