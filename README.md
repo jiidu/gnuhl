@@ -12,9 +12,10 @@
 **Open source hockey.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
 First to three goals wins. The game is about the feel: beautiful goals, dekes, saucer passes, tip-ins,
 big saves and bone-crushing hits, not speed or competition. Goalies are AI-controlled and empty
-player slots are filled with bots.
+player slots are filled with bots. The players are gnus in six fur colours; "Players: humans" on the
+title screen switches to human players.
 
-<p align="center"><img src="docs/title.png" width="45%" alt="Title screen"> <img src="docs/gameplay.png" width="45%" alt="Gameplay"></p>
+<p align="center"><img src="docs/title.png" width="45%" alt="Title screen"> <img src="docs/gameplay.png" width="45%" alt="Gameplay: gnus on the ice in GnuTV"></p>
 
 > Early prototype. Single player against bots works; online multiplayer is in the code but untested.
 
@@ -31,6 +32,7 @@ Open **http://localhost:3000**.
 
 - **Single player**: pick your team (home, dark jerseys) and the opponent (away, white jerseys)
   from 32 teams, then face off: you and a bot teammate against two bots.
+- **GnuTV**: watch a game between two random teams where every player is a bot.
 - **Multiplayer**: coming soon. The online code is in place and can be tested with
   `http://<your-IP>:3000/?online=1&room=CODE` (players on the same room code play together;
   bots fill the empty slots).

@@ -1137,12 +1137,13 @@
     const hits = t => P[t * 2].hit + P[t * 2 + 1].hit;
     const rows = [['SHOTS', stats.sog[0], stats.sog[1]], ['HITS', hits(0), hits(1)], ['SAVES', stats.sv[0], stats.sv[1]]];
     $('team-stats').innerHTML = rows.map(([k, a, b]) => `<tr><td class="n${a > b ? ' lead' : ''}">${a}</td><td class="k">${k}</td><td class="n${b > a ? ' lead' : ''}">${b}</td></tr>`).join('');
-    if (mode === 'local') paused = true;
+    if (counted()) paused = true;
     statsAuto = 30;
     show('stats');
   }
   function leaveStats() {
-    statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = '';
+    statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = ''; hold = false; foDone = false;
+    if (mode === 'tv' && tvBack) { applyTeams(tvBack[0], tvBack[1]); tvBack = null; } // GnuTV does not change the player's own teams
     if (replay) endReplay();
     closeNet(); mode = 'attract'; mySlot = -1; paused = false; state = Sim.createState(); prevSnap = curSnap = null;
     decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
@@ -1175,6 +1176,7 @@
     let net = '';
     if (mode === 'online') net = (serverName ? serverName.toUpperCase().slice(0, 24) + ' · ' : '') + 'ROOM ' + roomCode + ' · PING ' + (ping >= 0 ? ping + ' MS' : '–');
     else if (mode === 'local') net = 'VS BOTS · ESC = MENU';
+    else if (mode === 'tv') net = 'GNUTV · BOTS VS BOTS · ESC = MENU';
     setText(hud.net, 'n', net); hud.net.hidden = !net;
   }
 
@@ -1245,6 +1247,9 @@
 
   // ---------------- Game modes ----------------
   let mode = 'attract', mySlot = -1, state = Sim.createState(), paused = false;
+  // hold: the rink is frozen at a faceoff until the 3-2-1 countdown says PUCK OFF. foDone: this faceoff has had its countdown.
+  let hold = false, foDone = false, tvBack = null;
+  const counted = () => mode === 'local' || mode === 'tv'; // modes with a countdown at every faceoff and a pause menu
   let ws = null, snaps = [], roomCode = '', ping = -1, lastSend = 0, pingTimer = 0, serverName = '', serverMsg = '';
   function setWinLabel() { const el = document.querySelector('#score .l'); if (el) el.textContent = 'FIRST TO ' + Sim.K.WIN_GOALS; }
 
@@ -1253,7 +1258,21 @@
     Object.assign(Sim.K, DEFAULT_RULES); setWinLabel();
     state = Sim.createState(); prevSnap = curSnap = null; decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
     mySlot = 0; state.players[0].bot = false; state.players[0].name = name;
-    mode = 'local'; paused = true;
+    mode = 'local'; paused = true; hold = false; foDone = false;
+    stats = blankStats(); statsAt = -1; overInfo = null;
+    startIntro();
+  }
+
+  // GnuTV: two random teams, all four skaters are bots, and the viewer just watches
+  function startTV() {
+    closeNet();
+    Object.assign(Sim.K, DEFAULT_RULES); setWinLabel();
+    tvBack = teamSel.slice();
+    const a = (Math.random() * TEAM_DB.length) | 0;
+    let b = a; while (b === a) b = (Math.random() * TEAM_DB.length) | 0;
+    applyTeams(a, b);
+    state = Sim.createState(); prevSnap = curSnap = null; decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
+    mySlot = -1; mode = 'tv'; paused = true; hold = false; foDone = false;
     stats = blankStats(); statsAt = -1; overInfo = null;
     startIntro();
   }
@@ -1266,6 +1285,7 @@
       $('iv-nick-' + k).textContent = TEAMS[t].team.name.toUpperCase();
       $('iv-st-' + k).style.background = `linear-gradient(${TEAMS[t].J} 0 50%, ${TEAMS[t].W} 50%)`;
     }
+    intro.el.querySelector('.ctrlwin').style.display = mode === 'tv' ? 'none' : ''; // nothing to control in GnuTV
     intro.t = 0; intro.step = -1; intro.cd.innerHTML = '';
     show('intro');
   }
@@ -1276,7 +1296,7 @@
     intro.cd.className = 'countdown' + (go ? ' go' : '');
     intro.cd.innerHTML = '<span>' + (go ? 'PUCK OFF!' : 3 - intro.step) + '</span>';
     if (live()) { if (go) { tone('square', 1320, 0, 0.5, 0.07); tone('square', 660, 0, 0.5, 0.05); cheer(0.5); } else tone('square', 660, 0, 0.16, 0.07); }
-    if (go) { paused = false; if (state.phase === 'faceoff') { state.phase = 'play'; state.phaseT = 0; } }
+    if (go) { paused = false; hold = false; if (state.phase === 'faceoff') { state.phase = 'play'; state.phaseT = 0; } }
     menuMusic();
   }
   function tickIntro(dt) {
@@ -1385,7 +1405,7 @@
   document.addEventListener('mousemove', e => { const o = e.target.closest && e.target.closest('.opt'); if (o && o !== document.activeElement && !o.matches('[aria-disabled="true"]')) o.focus({ preventScroll: true }); });
 
   // Old call sites
-  function showMenu(msg) { if (mode === 'local' && !msg) { paused = true; show('pause'); } else show('menu', msg); }
+  function showMenu(msg) { if (counted() && !msg) { paused = true; show('pause'); } else show('menu', msg); }
   function hideMenu() { show(''); }
   function toggleMenu() {
     if (screen === 'dialog') { show(dialogBack); return; }
@@ -1394,7 +1414,7 @@
     if (screen === 'intro') { skipIntro(); return; }
     if (intro && intro.step >= 0 && intro.step < 3) return; // no pausing in the middle of the countdown
     if (mode === 'attract') return;
-    if (screen === 'pause') { show(''); paused = false; } else if (!screen) { paused = mode === 'local'; show('pause'); }
+    if (screen === 'pause') { show(''); paused = false; } else if (!screen) { paused = counted(); show('pause'); }
   }
 
   const nameIn = $('name'), roomIn = $('room');
@@ -1406,6 +1426,7 @@
 
   // Title
   $('btn-single').addEventListener('click', () => { unlockAudio(); show('teams'); });
+  $('btn-tv').addEventListener('click', () => { unlockAudio(); startTV(); });
   $('btn-multi').addEventListener('click', () => { hud.status.textContent = 'Multiplayer is coming soon.'; });
   $('btn-controls').addEventListener('click', () => openDialog('controls', 'menu'));
   $('btn-about').addEventListener('click', () => openDialog('about', 'menu'));
@@ -1511,7 +1532,7 @@
   const replayEl = $('replay'), skipHint = $('skip-hint');
   function endReplay() {
     replay = null; replayEl.hidden = true; document.body.classList.remove('replaying');
-    if (mode === 'local' && state.phase === 'goal') state.phaseT = Math.min(state.phaseT, 0.4);
+    if (counted() && state.phase === 'goal') state.phaseT = Math.min(state.phaseT, 0.4);
   }
   // Enter or a click skips a goal replay, but only after it has played for a full second
   const canSkip = () => replay && replay.frames && time - replay.startAt >= 1;
@@ -1538,8 +1559,8 @@
     const dt = Math.min(0.1, (now - last) / 1000); last = now; time += dt;
     const inp = readInput();
     let v = null;
-    if (mode === 'local' || mode === 'attract') {
-      if (!paused) {
+    if (mode === 'local' || mode === 'attract' || mode === 'tv') {
+      if (!paused && !hold) {
         acc += dt;
         while (acc >= 1 / 60) {
           const ins = state.players.map(p => (mode === 'local' && p.i === mySlot ? consume(inp) : Sim.botInput(state, p.i)));
@@ -1549,6 +1570,14 @@
           for (const e of state.events) handleEvent(e);
           state.events.length = 0;
           acc -= 1 / 60;
+        }
+      }
+      // Every faceoff, also after a goal, waits for 3-2-1 PUCK OFF (once the replay and any menu are gone)
+      if (counted()) {
+        if (state.phase !== 'faceoff') foDone = false;
+        else if (!foDone) {
+          hold = true; acc = 0;
+          if (!screen && !replay && intro.step < 0) { foDone = true; intro.step = 0; intro.t = 0; countBeat(); }
         }
       }
       if (!curSnap) curSnap = Sim.snapshot(state);

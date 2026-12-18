@@ -4,6 +4,14 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.3.0
+
+- Every faceoff, also after a goal, starts with the 3-2-1 PUCK OFF! countdown. It waits until the
+  goal replay is over.
+- GnuTV on the title screen: watch a game between two random teams where every player is a bot.
+  Esc opens the pause menu; your own team choice stays as it was.
+- The README has a new gameplay screenshot and mentions the gnus and GnuTV.
+
 ## 0.2.0
 
 - The players are gnus: horns through the helmet, a long face, a beard and a mane at the back.
