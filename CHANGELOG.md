@@ -13,6 +13,8 @@ Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
   by `server.js` and the hosting browser.
 - The server list Worker is also the meeting point for hosted games (a Durable Object per game).
 - In online and hosted games, the stats screen after a game leads to the next game instead of the menu.
+- The README has a "Playing with friends" guide for hosting and joining, and updated notes on
+  running a server from home and on what hosted games cannot do yet.
 
 ## 0.4.1
 
