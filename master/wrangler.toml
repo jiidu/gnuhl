@@ -7,3 +7,12 @@ compatibility_date = "2026-12-01"
 binding = "DB"
 database_name = "gnuhl-servers"
 database_id = "ac7cab0e-9136-45e8-95bf-db385e26e5c9"
+
+# One Durable Object per hosted game: it relays the WebRTC setup between the host and joining players
+[[durable_objects.bindings]]
+name = "GAMES"
+class_name = "Game"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Game"]

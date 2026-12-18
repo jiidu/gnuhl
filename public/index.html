@@ -270,14 +270,15 @@
       <div class="srvform">
         <label>NAME <input id="mp-name" maxlength="12" autocomplete="off"></label>
         <label>ROOM <input id="mp-room" maxlength="8" autocomplete="off" placeholder="PUBLIC"></label>
-        <label id="mp-pw-row" hidden>PASSWORD <input id="mp-pw" type="password" maxlength="64" autocomplete="off"></label>
+        <label id="mp-pw-row">PASSWORD <input id="mp-pw" type="password" maxlength="64" autocomplete="off" placeholder="IF ANY"></label>
       </div>
       <div class="btnrow">
         <button class="opt" id="btn-srv-back">BACK</button>
         <button class="opt" id="btn-srv-refresh">REFRESH</button>
+        <button class="opt" id="btn-srv-host">HOST</button>
         <button class="opt start" id="btn-srv-join">JOIN</button>
       </div>
-      <div class="hint">ANYONE CAN HOST A SERVER: SEE "RUNNING YOUR OWN SERVER" IN THE README</div>
+      <div class="hint">HOST STARTS A GAME IN THIS TAB FOR YOUR FRIENDS · KEEP THE TAB OPEN WHILE YOU PLAY</div>
     </div>
   </div>
 
@@ -396,6 +397,7 @@
   })();
 </script>
 <script src="sim.js"></script>
+<script src="room.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

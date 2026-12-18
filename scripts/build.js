@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 const pub = path.join(root, 'public');
 let html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
 
-for (const name of ['sim.js', 'game.js']) {
+for (const name of ['sim.js', 'room.js', 'game.js']) {
   const js = fs.readFileSync(path.join(pub, name), 'utf8').replace(/<\/script>/g, '<\\/script>');
   const tag = `<script src="${name}"></script>`;
   if (!html.includes(tag)) throw new Error(`index.html has no ${tag}`);

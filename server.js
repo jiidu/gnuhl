@@ -12,6 +12,7 @@ const path = require('path');
 const readline = require('readline');
 const { WebSocketServer } = require('ws');
 const Sim = require('./public/sim.js');
+const Room = require('./public/room.js');
 const pkg = require('./package.json');
 
 // ---------- Configuration ----------
@@ -84,44 +85,16 @@ const server = http.createServer((req, res) => {
   });
 });
 
-// ---------- Rooms ----------
-const SLOT_ORDER = [0, 2, 1, 3]; // fill the teams evenly
-const BUTTONS = ['shoot', 'pass', 'check', 'deke'];
-
-function getRoom(code, create) {
+// ---------- Rooms (the room logic itself is shared with the browser host: public/room.js) ----------
+function getRoom(code) {
   let r = rooms.get(code);
-  if (!r && create) {
-    r = { code, state: Sim.createState(), clients: new Set(), inputs: [null, null, null, null], press: [{}, {}, {}, {}], tick: 0, emptySince: 0 };
-    rooms.set(code, r);
-    console.log('Room created', code);
-  }
+  if (!r) { r = Room.create(code); rooms.set(code, r); console.log('Room created', code); }
   return r;
-}
-
-function cleanName(raw, id) {
-  let name = String(raw || '').replace(/[^A-Za-z0-9ÄÖäö\- ]/g, '').trim().slice(0, 12);
-  const low = name.toLowerCase();
-  if (!name || config.bannedWords.some(w => w && low.includes(String(w).toLowerCase()))) name = 'Guest-' + (1000 + (id % 9000));
-  return name;
 }
 
 function reject(ws, code, text) {
   ws.send(JSON.stringify({ t: 'error', code, text }));
   ws.close(4000, code);
-}
-
-function freeSlot(room, client) {
-  room.clients.delete(client);
-  if (client.slot < 0) return;
-  const slot = client.slot, p = room.state.players[slot];
-  room.inputs[slot] = null; room.press[slot] = {};
-  // The spectator who has waited longest takes the place (room.clients keeps the join order);
-  // with nobody waiting, a bot plays it
-  const next = [...room.clients].find(c => c.slot < 0 && c.ws.readyState === 1);
-  if (!next) { p.bot = true; p.name = ''; return; }
-  next.slot = slot; p.bot = false; p.name = next.name;
-  next.ws.send(JSON.stringify({ t: 'slot', slot }));
-  console.log(`#${next.id} ${next.name} moved from spectating to slot ${slot} in room ${room.code}`);
 }
 
 // ---------- WebSocket ----------
@@ -138,19 +111,15 @@ wss.on('connection', (ws, req) => {
   if ([...clients].filter(c => c.ip === ip).length >= config.maxConnectionsPerIp) return reject(ws, 'too-many', 'Too many connections from your address.');
   const code = (url.searchParams.get('room') || 'PUBLIC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PUBLIC';
   if (!rooms.has(code) && rooms.size >= config.maxRooms) return reject(ws, 'full', 'The server is full: no new rooms can be created right now.');
-  const room = getRoom(code, true);
-  const taken = new Set([...room.clients].map(c => c.slot));
-  let slot = SLOT_ORDER.find(s => !taken.has(s));
-  if (slot === undefined) {
-    const specs = [...room.clients].filter(c => c.slot < 0).length;
-    if (specs >= config.maxSpectatorsPerRoom) return reject(ws, 'room-full', 'This room is full.');
-    slot = -1;
-  }
-
+  const room = getRoom(code);
   const id = nextId++;
-  const client = { id, ws, ip, slot, name: cleanName(url.searchParams.get('name'), id), room, msgs: 0, window: Date.now() };
-  clients.add(client); room.clients.add(client);
-  if (slot >= 0) { const p = room.state.players[slot]; p.bot = false; p.name = client.name; }
+  const client = {
+    id, ws, ip, slot: -1, name: Room.cleanName(url.searchParams.get('name'), id, config.bannedWords), room, msgs: 0, window: Date.now(),
+    send: text => ws.send(text), isOpen: () => ws.readyState === 1,
+  };
+  const slot = Room.join(room, client, config.maxSpectatorsPerRoom);
+  if (slot === null) return reject(ws, 'room-full', 'This room is full.');
+  clients.add(client);
   ws.send(JSON.stringify({ t: 'welcome', slot, room: code, server: config.name, motd: config.motd, rules, protocol: Sim.PROTOCOL }));
   console.log(`#${id} ${client.name} (${ip}) joined room ${code} in slot ${slot}`);
 
@@ -160,19 +129,14 @@ wss.on('connection', (ws, req) => {
     if (now - client.window >= 1000) { client.window = now; client.msgs = 0; }
     if (++client.msgs > config.messagesPerSecond) { kick(client, 'Too many messages.'); return; }
     let m; try { m = JSON.parse(buf); } catch { return; }
-    if (m.t === 'in' && client.slot >= 0 && m.i && typeof m.i === 'object') {
-      const i = m.i;
-      room.inputs[client.slot] = {
-        mx: Math.max(-1, Math.min(1, +i.mx || 0)), mz: Math.max(-1, Math.min(1, +i.mz || 0)),
-        ax: Math.max(-200, Math.min(200, +i.ax || 0)), az: Math.max(-400, Math.min(400, +i.az || 0)),
-        sprint: !!i.sprint, shoot: !!i.shoot, pass: !!i.pass, check: !!i.check, deke: !!i.deke, deflect: !!i.deflect,
-      };
-      for (const b of BUTTONS) if (i[b]) room.press[client.slot][b] = true;
-    } else if (m.t === 'ping' && Number.isFinite(m.ts)) ws.send(JSON.stringify({ t: 'pong', ts: m.ts }));
+    if (m.t === 'in') Room.input(room, client, m.i);
+    else if (m.t === 'ping' && Number.isFinite(m.ts)) ws.send(JSON.stringify({ t: 'pong', ts: m.ts }));
   });
   ws.on('close', () => {
     console.log(`#${id} ${client.name} left room ${code}`);
-    clients.delete(client); freeSlot(room, client);
+    clients.delete(client);
+    const moved = Room.leave(room, client);
+    if (moved) console.log(`#${moved.id} ${moved.name} moved from spectating to slot ${moved.slot} in room ${code}`);
   });
 });
 
@@ -192,22 +156,7 @@ setInterval(() => {
       continue;
     }
     r.emptySince = 0;
-    const s = r.state;
-    // Taps: a button pressed between two messages is still seen by the simulation for one tick.
-    const inputs = s.players.map(p => {
-      if (p.bot) return Sim.botInput(s, p.i);
-      const base = Object.assign({}, r.inputs[p.i] || Sim.EMPTY);
-      for (const b of BUTTONS) if (r.press[p.i][b]) base[b] = true;
-      r.press[p.i] = {};
-      return base;
-    });
-    Sim.step(s, inputs, DT);
-    r.tick++;
-    if (r.tick % 2 === 0) {
-      const msg = JSON.stringify({ t: 's', s: Sim.snapshot(s), e: s.events.length ? s.events : undefined });
-      s.events = [];
-      for (const c of r.clients) if (c.ws.readyState === 1) c.ws.send(msg);
-    }
+    Room.step(r, DT);
   }
 }, 1000 * DT);
 

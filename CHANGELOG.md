@@ -4,6 +4,16 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.2
+
+- HOST on the MULTIPLAYER screen starts a game in your browser tab: it shows up in the list, and
+  friends join it directly over WebRTC. Nothing to install and no ports to open. The game ends
+  when the host closes the tab. A password is optional.
+- The room logic (slots, bots, spectators, inputs, snapshots) moved into `public/room.js`, shared
+  by `server.js` and the hosting browser.
+- The server list Worker is also the meeting point for hosted games (a Durable Object per game).
+- In online and hosted games, the stats screen after a game leads to the next game instead of the menu.
+
 ## 0.4.1
 
 - When a player leaves an online game, the spectator who has waited longest takes their place

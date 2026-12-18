@@ -1141,6 +1141,12 @@
     statsAuto = 30;
     show('stats');
   }
+  // Online and hosted games go on with the next game; the others go back to the menu
+  const netGame = () => mode === 'online' || mode === 'host';
+  function statsDone() {
+    if (!netGame()) return leaveStats();
+    statsAuto = 0; overInfo = null; stats = blankStats(); show('');
+  }
   function leaveStats() {
     statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = ''; hold = false; foDone = false;
     if (mode === 'tv' && tvBack) { applyTeams(tvBack[0], tvBack[1]); tvBack = null; } // GnuTV does not change the player's own teams
@@ -1165,7 +1171,7 @@
     if (bannerT > 0 && (bannerT -= dt) <= 0) hud.banner.hidden = true;
     tickIntro(dt);
     if (statsAt > 0 && time >= statsAt) showStats();
-    if (screen === 'stats' && statsAuto > 0) { statsAuto -= dt; $('stats-auto').textContent = 'BACK TO THE MENU IN ' + Math.ceil(statsAuto); if (statsAuto <= 0) leaveStats(); }
+    if (screen === 'stats' && statsAuto > 0) { statsAuto -= dt; $('stats-auto').textContent = (netGame() ? 'NEXT GAME IN ' : 'BACK TO THE MENU IN ') + Math.ceil(statsAuto); if (statsAuto <= 0) statsDone(); }
     // Crowd murmur: louder when the puck is near a net, during goals and at the end of a game
     let crowdLevel = 0;
     if (mode !== 'attract' && !screen) {
@@ -1176,6 +1182,7 @@
     let net = '';
     if (mode === 'online') net = (serverName ? serverName.toUpperCase().slice(0, 24) + ' · ' : '') + 'ROOM ' + roomCode + ' · PING ' + (ping >= 0 ? ping + ' MS' : '–');
     else if (mode === 'local') net = 'VS BOTS · ESC = MENU';
+    else if (mode === 'host') net = 'HOSTING · CODE ' + host.code + ' · ' + host.peers.size + (host.peers.size === 1 ? ' PLAYER' : ' PLAYERS') + ' CONNECTED';
     else if (mode === 'tv') net = 'GNUTV · BOTS VS BOTS · ESC = MENU';
     setText(hud.net, 'n', net); hud.net.hidden = !net;
   }
@@ -1312,7 +1319,7 @@
   intro.el.addEventListener('pointerdown', e => { if (e.button === 0) skipIntro(); });
   addEventListener('keydown', e => { if (screen === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); skipIntro(); } });
 
-  function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; }
+  function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; stopHost(); }
 
   // base: the server's ws:// or wss:// address; by default the server this page came from
   function startOnline(name, code, base, pw) {
@@ -1322,11 +1329,15 @@
     const here = !base;
     base = base || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
     pw = pw ?? $('pw').value;
-    let opened = false;
     try {
       ws = new WebSocket(base + '/ws?v=' + Sim.PROTOCOL + '&room=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name) +
         (pw ? '&pw=' + encodeURIComponent(pw) : ''));
     } catch (e) { netFail(here); return; }
+    attachNet(here, code);
+  }
+  // The same messages arrive over a server's WebSocket or a host's WebRTC channel (ws is either)
+  function attachNet(here, code) {
+    let opened = false;
     ws.onopen = () => { opened = true; };
     ws.onmessage = ev => {
       const m = JSON.parse(ev.data);
@@ -1362,10 +1373,189 @@
       : 'Could not connect to the server. It may be down or full; try another one.');
   }
 
+  // ---------------- Hosted games (HOST): the game runs in the host's browser ----------------
+  // The host's browser runs a room (room.js, the same code as the server) and players connect to
+  // it directly over WebRTC. The server list's Worker only passes the connection setup messages.
+  const SERVER_LIST = 'https://gnuhl-servers.jp-hakoluoto.workers.dev'; // master/ in the source
+  const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
+  const SIGNAL = SERVER_LIST.replace(/^http/, 'ws');
+  const host = { room: null, me: null, sig: null, peers: new Map(), code: '', name: '', pw: '', infoAt: 0 };
+
+  function startHost(name, gameName, pw) {
+    closeNet();
+    Object.assign(Sim.K, DEFAULT_RULES); setWinLabel();
+    hud.status.textContent = 'Opening your game…';
+    host.room = Room.create('HOST'); host.name = gameName; host.pw = pw; host.code = '';
+    host.me = { name, slot: -1, send() { }, isOpen: () => true };
+    Room.join(host.room, host.me, 8);
+    let sig;
+    try {
+      sig = host.sig = new WebSocket(SIGNAL + '/host?' + new URLSearchParams({ name: gameName, version: Sim.VERSION, protocol: Sim.PROTOCOL, pw: pw ? '1' : '0' }));
+    } catch (e) { stopHost(); showMenu('Could not reach the server list, so the game cannot be opened.'); return; }
+    sig.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'hosted') {
+        // Listed: start playing at once, bots fill the other places until players join
+        host.code = m.code; host.infoAt = 0;
+        state = host.room.state; mySlot = host.me.slot; mode = 'host'; paused = false; prevSnap = curSnap = null;
+        decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
+        stats = blankStats(); statsAt = -1; overInfo = null; serverName = gameName;
+        hideMenu();
+        banner('<b>YOU ARE HOSTING</b><span>' + esc(gameName) + '</span><span class="y">CODE ' + esc(m.code) + '</span><span class="g">KEEP THIS TAB OPEN</span>');
+      } else if (m.t === 'peer') addPeer(m.peer);
+      else if (m.t === 'signal') { const pr = host.peers.get(m.peer); if (pr) pr.q = pr.q.then(() => peerSignal(pr, m.data)).catch(() => { }); }
+      else if (m.t === 'peer-left') { const pr = host.peers.get(m.peer); if (pr && !pr.client) dropPeer(pr); }
+    };
+    sig.onclose = () => {
+      if (host.sig !== sig) return;
+      host.sig = null;
+      if (mode === 'host') banner('<b>SERVER LIST LOST</b><span>THE GAME GOES ON, BUT NEW PLAYERS CANNOT JOIN</span>');
+      else { stopHost(); showMenu('Could not reach the server list, so the game cannot be opened.'); }
+    };
+  }
+  function stopHost() {
+    if (!host.room) return;
+    if (host.sig) { host.sig.onclose = null; try { host.sig.close(); } catch (e) { } host.sig = null; }
+    for (const pr of [...host.peers.values()]) { try { pr.ch.close(); pr.pc.close(); } catch (e) { } }
+    host.peers.clear(); host.room = null; host.me = null;
+  }
+  const sigSend = m => { if (host.sig && host.sig.readyState === 1) host.sig.send(JSON.stringify(m)); };
+  // A player asks to join: open a connection with a data channel and send them an offer
+  function addPeer(id) {
+    if (!host.room) return;
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const ch = pc.createDataChannel('game');
+    const pr = { id, pc, ch, client: null, q: Promise.resolve(), msgs: 0, window: 0, held: [] };
+    host.peers.set(id, pr);
+    // Candidates wait until the offer has gone, so the other side never gets them first
+    const ice = c => sigSend({ t: 'signal', peer: id, data: { ice: c } });
+    pc.onicecandidate = e => { if (e.candidate) pr.held ? pr.held.push(e.candidate) : ice(e.candidate); };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') dropPeer(pr); };
+    ch.onmessage = e => peerMessage(pr, e.data);
+    ch.onclose = () => dropPeer(pr);
+    pr.q = pr.q.then(() => pc.createOffer()).then(o => pc.setLocalDescription(o))
+      .then(() => { sigSend({ t: 'signal', peer: id, data: { sdp: pc.localDescription } }); pr.held.forEach(ice); pr.held = null; }).catch(() => dropPeer(pr));
+    setTimeout(() => { if (!pr.client) dropPeer(pr); }, 20000); // never got through
+  }
+  async function peerSignal(pr, d) {
+    if (d && d.sdp) await pr.pc.setRemoteDescription(d.sdp);
+    else if (d && d.ice) await pr.pc.addIceCandidate(d.ice);
+  }
+  function peerMessage(pr, text) {
+    if (typeof text !== 'string' || text.length > 2048 || !host.room) return;
+    const now = performance.now();
+    if (now - pr.window >= 1000) { pr.window = now; pr.msgs = 0; }
+    if (++pr.msgs > 120) return; // a normal player sends ~60 inputs a second
+    let m; try { m = JSON.parse(text); } catch (e) { return; }
+    const out = o => { if (pr.ch.readyState === 'open') pr.ch.send(JSON.stringify(o)); };
+    if (!pr.client) {
+      // The first message says who they are
+      if (m.t !== 'hello') return;
+      const refuse = why => { out({ t: 'error', text: why }); setTimeout(() => dropPeer(pr), 300); };
+      if (m.v !== Sim.PROTOCOL) return refuse('This game runs a different version of GnuHL. Reload the page.');
+      if (host.pw && m.pw !== host.pw) return refuse('Wrong or missing password.');
+      const client = { name: Room.cleanName(m.name, host.room.clients.size + 1), slot: -1, send: t => { if (pr.ch.readyState === 'open') pr.ch.send(t); }, isOpen: () => pr.ch.readyState === 'open' };
+      const slot = Room.join(host.room, client, 8);
+      if (slot === null) return refuse('This game is full.');
+      pr.client = client; host.infoAt = 0;
+      out({ t: 'welcome', slot, room: host.code, server: host.name, motd: '', rules: {}, protocol: Sim.PROTOCOL });
+      toast(client.name.toUpperCase() + (slot >= 0 ? ' JOINED' : ' IS WATCHING'));
+      return;
+    }
+    if (m.t === 'in') Room.input(host.room, pr.client, m.i);
+    else if (m.t === 'ping' && Number.isFinite(m.ts)) out({ t: 'pong', ts: m.ts });
+  }
+  function dropPeer(pr) {
+    if (host.peers.get(pr.id) !== pr) return;
+    host.peers.delete(pr.id);
+    try { pr.ch.close(); pr.pc.close(); } catch (e) { }
+    if (pr.client && host.room) {
+      const moved = Room.leave(host.room, pr.client);
+      if (mode === 'host') toast(pr.client.name.toUpperCase() + ' LEFT' + (moved ? ' · ' + moved.name.toUpperCase() + ' PLAYS' : ''));
+      host.infoAt = 0;
+    }
+  }
+  // The host's own frame: its input goes straight into the room, which steps and sends snapshots
+  function hostFrame(inp, dt) {
+    acc += dt;
+    while (acc >= 1 / 60) {
+      Room.input(host.room, host.me, consume(inp));
+      prevSnap = curSnap || Sim.snapshot(state);
+      const events = Room.step(host.room, 1 / 60);
+      curSnap = Sim.snapshot(state);
+      for (const e of events) handleEvent(e);
+      acc -= 1 / 60;
+    }
+    if (host.sig && time >= host.infoAt) {
+      // The player count for the list, every 30 s and soon after someone joins or leaves
+      host.infoAt = time + 30;
+      let players = 0, spectators = 0;
+      for (const c of host.room.clients) c.slot >= 0 ? players++ : spectators++;
+      sigSend({ t: 'info', players, spectators });
+    }
+    if (!curSnap) curSnap = Sim.snapshot(state);
+    return prevSnap ? lerpSnap(prevSnap, curSnap, Math.min(1, acc * 60)) : curSnap;
+  }
+
+  // Joining a hosted game: set up WebRTC through the Worker, then talk over the data channel with
+  // the same messages as a server. The returned object looks like a WebSocket to attachNet.
+  function joinHosted(game, name, pw) {
+    closeNet();
+    roomCode = game.id;
+    hud.status.textContent = 'Connecting to ' + game.name + '…';
+    const sock = { readyState: 0, onopen: null, onmessage: null, onerror: null, onclose: null };
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const sig = new WebSocket(SIGNAL + '/join/' + encodeURIComponent(game.id));
+    let ch = null, done = false, q = Promise.resolve(), held = [], told = false;
+    const finish = why => {
+      if (done) return; done = true;
+      try { sig.close(); } catch (e) { } try { pc.close(); } catch (e) { }
+      sock.readyState = 3;
+      // The host's own reason (wrong password, full) stays; otherwise say what happened here
+      if (why && !told && sock.onmessage) sock.onmessage({ data: JSON.stringify({ t: 'error', text: why }) });
+      if (sock.onclose) sock.onclose();
+    };
+    sock.send = t => { if (ch && ch.readyState === 'open') ch.send(t); };
+    sock.close = () => finish('');
+    // Candidates wait until the answer has gone, so the host never gets them first
+    const ice = c => { if (sig.readyState === 1) sig.send(JSON.stringify({ t: 'signal', data: { ice: c } })); };
+    pc.onicecandidate = e => { if (e.candidate) held ? held.push(e.candidate) : ice(e.candidate); };
+    pc.ondatachannel = e => {
+      ch = e.channel;
+      ch.onopen = () => {
+        sock.readyState = 1;
+        ch.send(JSON.stringify({ t: 'hello', v: Sim.PROTOCOL, name, pw }));
+        if (sock.onopen) sock.onopen();
+        try { sig.close(); } catch (err) { } // the setup is done; the game runs over the channel
+      };
+      ch.onmessage = ev => { if (/^\{"t":"error"/.test(ev.data)) told = true; if (sock.onmessage) sock.onmessage(ev); };
+      ch.onclose = () => finish('The host closed the game.');
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') finish(sock.readyState === 1 ? 'Lost the connection to the host.' : 'Could not connect to the host. Their network or yours blocks direct connections.');
+    };
+    sig.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'error') finish(m.text || 'This game is not running any more.');
+      else if (m.t === 'signal') q = q.then(async () => {
+        const d = m.data || {};
+        if (d.sdp) {
+          await pc.setRemoteDescription(d.sdp);
+          await pc.setLocalDescription(await pc.createAnswer());
+          sig.send(JSON.stringify({ t: 'signal', data: { sdp: pc.localDescription } }));
+          held.forEach(ice); held = null;
+        } else if (d.ice) await pc.addIceCandidate(d.ice);
+      }).catch(() => { });
+    };
+    sig.onclose = () => { if (sock.readyState !== 1) finish('This game is not running any more.'); };
+    setTimeout(() => { if (sock.readyState !== 1) finish('Could not connect to the host in time. Try again, or pick another game.'); }, 15000);
+    ws = sock;
+    attachNet(false, game.id);
+  }
+
   // ---------------- Server list ----------------
   // Game servers announce themselves to the list (master/ in the source); the server this page
   // came from is shown first when the page was served by a GnuHL server.
-  const SERVER_LIST = 'https://gnuhl-servers.jp-hakoluoto.workers.dev';
   let srvs = [], srvPick = -1, srvGen = 0;
   const srvMsg = t => { $('srv-msg').textContent = t; };
   async function probe(url) {
@@ -1391,6 +1581,8 @@
     if (location.protocol.startsWith('http')) jobs.push(probe(location.origin + '/status').then(p => { if (p && p.st && p.st.name) add({ ...p.st, url: here, here: true, ping: p.ms }); }));
     let listOk = true;
     jobs.push(fetch(SERVER_LIST + '/servers', { cache: 'no-store', signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(d => {
+      // Games hosted in a player's browser first: they are the usual way to play with friends
+      for (const g of d.games || []) add({ ...g, url: 'game:' + g.id, game: true });
       for (const s of d.servers || []) {
         if (location.protocol === 'https:' && !s.url.startsWith('wss:')) continue; // an HTTPS page can only reach wss://
         if (s.url === here) continue;
@@ -1400,14 +1592,14 @@
     }).catch(() => { listOk = false; }));
     await Promise.all(jobs);
     if (gen !== srvGen) return;
-    srvMsg(srvs.length ? '' : listOk ? 'NO SERVERS ONLINE RIGHT NOW. HOST ONE, OR PLAY SINGLE PLAYER.' : 'COULD NOT REACH THE SERVER LIST. CHECK YOUR CONNECTION AND TRY AGAIN.');
+    srvMsg(srvs.length ? '' : listOk ? 'NO GAMES RIGHT NOW. PRESS HOST TO START ONE FOR YOUR FRIENDS.' : 'COULD NOT REACH THE SERVER LIST. CHECK YOUR CONNECTION AND TRY AGAIN.');
     if (srvPick < 0 && srvs.length) pickServer(0, false);
   }
   function drawServers() {
     $('srv-list').innerHTML = srvs.map((s, i) => {
       const other = s.protocol !== Sim.PROTOCOL;
-      const ping = s.ping >= 0 ? s.ping + ' MS' : s.ping === -2 ? 'NO ANSWER' : '…';
-      const meta = other ? 'OTHER VERSION' : (s.players | 0) + ' PLAYING · ' + ping + (s.passworded ? ' · PASSWORD' : '');
+      const ping = s.game ? 'CODE ' + s.id : s.ping >= 0 ? s.ping + ' MS' : s.ping === -2 ? 'NO ANSWER' : '…';
+      const meta = other ? 'OTHER VERSION' : (s.players | 0) + (s.game ? '/4' : '') + ' PLAYING · ' + ping + (s.passworded ? ' · PASSWORD' : '');
       return `<button class="opt srv${i === srvPick ? ' picked' : ''}" data-i="${i}"${other ? ' aria-disabled="true"' : ''}><span>${esc(s.here ? s.name + ' (THIS SITE)' : s.name)}` +
         (s.motd ? `<span class="motd">${esc(s.motd)}</span>` : '') + `</span><span class="meta">${meta}</span></button>`;
     }).join('');
@@ -1415,7 +1607,7 @@
   function pickServer(i, join) {
     const s = srvs[i]; if (!s || s.protocol !== Sim.PROTOCOL) return;
     if (join && i === srvPick) { joinServer(); return; }
-    srvPick = i; $('mp-pw-row').hidden = !s.passworded; drawServers();
+    srvPick = i; drawServers();
   }
   function joinServer() {
     const s = srvs[srvPick];
@@ -1423,12 +1615,22 @@
     const room = $('mp-room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PUBLIC';
     nameIn.value = $('mp-name').value;
     unlockAudio();
-    startOnline(cleanName(), room, s.here ? null : s.url, s.passworded ? $('mp-pw').value : '');
+    if (s.game) joinHosted(s, cleanName(), s.passworded ? $('mp-pw').value : '');
+    else startOnline(cleanName(), room, s.here ? null : s.url, s.passworded ? $('mp-pw').value : '');
+  }
+  // HOST: this browser runs the game; the password is optional
+  function hostGame() {
+    if (typeof RTCPeerConnection === 'undefined') { srvMsg('THIS BROWSER CANNOT HOST GAMES.'); return; }
+    nameIn.value = $('mp-name').value;
+    unlockAudio();
+    const name = cleanName();
+    startHost(name, name.toUpperCase() + "'S GAME", $('mp-pw').value);
   }
   $('srv-list').addEventListener('click', e => { const b = e.target.closest('.srv'); if (b) pickServer(+b.dataset.i, true); });
   $('btn-srv-back').addEventListener('click', () => show('menu'));
   $('btn-srv-refresh').addEventListener('click', () => refreshServers());
   $('btn-srv-join').addEventListener('click', () => joinServer());
+  $('btn-srv-host').addEventListener('click', () => hostGame());
 
   // Blend two snapshots (positions, stick, puck, goalies); used for online smoothing and for
   // rendering between fixed 60 Hz simulation steps on any refresh rate.
@@ -1521,7 +1723,7 @@
   }
   $('btn-look').addEventListener('click', () => { setGnus(!gnus); syncToggles(); });
   document.querySelectorAll('.snd').forEach(b => b.addEventListener('click', () => { soundOn = !soundOn; syncToggles(); }));
-  $('btn-stats-ok').addEventListener('click', () => leaveStats());
+  $('btn-stats-ok').addEventListener('click', () => statsDone());
   document.querySelectorAll('.mus').forEach(b => b.addEventListener('click', () => { unlockAudio(); music.on = !music.on; syncToggles(); menuMusic(); }));
   // Music plays in the menus, on the pause screen, in goal replays and in every stoppage. Never while the puck is live.
   function wantMusic() {
@@ -1658,6 +1860,8 @@
       }
       if (!curSnap) curSnap = Sim.snapshot(state);
       v = prevSnap ? lerpSnap(prevSnap, curSnap, Math.min(1, acc * 60)) : curSnap;
+    } else if (mode === 'host') {
+      v = hostFrame(inp, dt);
     } else if (mode === 'online') {
       if (ws && ws.readyState === 1) {
         if (now - lastSend > 15) { ws.send(JSON.stringify({ t: 'in', i: consume(inp) })); lastSend = now; }
@@ -1677,5 +1881,6 @@
   }
   requestAnimationFrame(frame);
   // Debug hook for the browser console and automated tests
-  window.__gnuhl = { growl: (k) => growl(k), perf: () => { const a = perf.slice().sort((x, y) => x - y); return { avg: a.reduce((s, x) => s + x, 0) / a.length, p95: a[Math.floor(a.length * 0.95)], max: a[a.length - 1] }; }, get mode() { return mode; }, get state() { return state; }, get decals() { return decals.length; }, get music() { return music.playing; }, startLocal };
+  window.__gnuhl = { growl: (k) => growl(k), perf: () => { const a = perf.slice().sort((x, y) => x - y); return { avg: a.reduce((s, x) => s + x, 0) / a.length, p95: a[Math.floor(a.length * 0.95)], max: a[a.length - 1] }; }, get mode() { return mode; }, get state() { return state; }, get decals() { return decals.length; }, get music() { return music.playing; }, get slot() { return mySlot; },
+    get hosting() { return host.room ? { code: host.code, peers: host.peers.size, players: host.room.state.players.map(p => (p.bot ? '' : p.name)) } : null; }, startLocal };
 })();

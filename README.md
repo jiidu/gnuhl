@@ -30,7 +30,10 @@ Open **http://localhost:3000**.
 
 - **Single player**: pick your team and the opponent from 32 teams; you and a bot teammate play two bots.
 - **GnuTV**: watch a game between two random teams where every player is a bot.
-- **Multiplayer**: pick a server from the list, or the server the page came from, and a room code.
+- **Multiplayer**: press **HOST** to start a game in your browser tab for your friends, or join a
+  game or a server from the list. Nothing to install and no ports to open; the host keeps the tab open.
+  The game then runs directly between the browsers (WebRTC). A few strict networks block direct
+  connections, so now and then a player cannot get in.
 
 `npm run build` makes a single-file version, `dist/gnuhl.html`, that works without a server (bots only).
 Teams use real city names with made-up nicknames and their colours only. GnuHL is not affiliated
@@ -62,7 +65,8 @@ with any league or team.
 public/sim.js     Game logic: physics, goalies, bots (same code in the browser and on the server)
 public/game.js    Browser: renderer, controls, HUD, sound, replays, networking
 server.js         Node server: serves the page and runs online rooms over WebSocket
-master/           Server list: a Cloudflare Worker that game servers announce themselves to
+public/room.js    A game room: slots, bots, spectators (shared by server.js and the HOST browser)
+master/           Server list and meeting point for HOST games: a Cloudflare Worker
 test/             Automated checks and balance measurements
 ```
 
@@ -79,6 +83,7 @@ single-file version on every push to `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Running your own server
 
+HOST in the game is enough for playing with friends. A server is for a game that is always on.
 The server serves the game page and runs the rooms, so players only need your address.
 
 Each room has four player places, two per team, and AI goalies. Bots play the empty places. A player

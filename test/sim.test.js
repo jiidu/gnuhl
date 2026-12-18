@@ -63,3 +63,24 @@ test('the game version in sim.js matches package.json', () => {
   assert.match(Sim.VERSION, /^\d+\.\d+\.\d+$/);
   assert.strictEqual(Sim.VERSION, pkg.version);
 });
+
+test('rooms fill home, away, home, away; spectators move up; snapshots go to everyone', () => {
+  const Room = require('../public/room.js');
+  const r = Room.create('TEST');
+  const mk = n => { const c = { name: 'P' + n, got: [], send(t) { this.got.push(JSON.parse(t)); }, isOpen: () => true }; return c; };
+  const c = [1, 2, 3, 4, 5, 6].map(mk);
+  assert.deepStrictEqual(c.map(x => Room.join(r, x, 1)), [0, 2, 1, 3, -1, null]);
+  assert.ok(!r.state.players[2].bot && r.state.players[2].name === 'P2');
+  Room.leave(r, c[1]);                                   // P2 leaves slot 2, the spectator P5 takes it
+  assert.strictEqual(c[4].slot, 2);
+  assert.deepStrictEqual(c[4].got.at(-1), { t: 'slot', slot: 2 });
+  Room.leave(r, c[0]);                                   // nobody waiting: a bot takes slot 0
+  assert.ok(r.state.players[0].bot);
+  Room.input(r, c[2], { mx: 5, shoot: true });           // clamped, and the tap is remembered
+  assert.strictEqual(r.inputs[1].mx, 1);
+  assert.strictEqual(r.press[1].shoot, true);
+  Room.step(r, DT); Room.step(r, DT);                    // a snapshot every other step
+  assert.strictEqual(c[3].got.filter(m => m.t === 's').length, 1);
+  assert.strictEqual(Room.cleanName('  <b>Jiidu</b>!!  ', 7), 'bJiidub');
+  assert.strictEqual(Room.cleanName('', 7), 'Guest-1007');
+});
