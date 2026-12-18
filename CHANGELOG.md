@@ -4,6 +4,11 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.6
+
+- Fixed a loud, constant drone with sound on: every note of the new theme also blew the goal
+  horn, because the theme's horn section and the goal horn had the same function name.
+
 ## 0.4.5
 
 - Long shots are harder to score: a human shooter's edge now holds only up close, and from far

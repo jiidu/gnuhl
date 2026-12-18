@@ -130,3 +130,10 @@ test('bots have animal names in the snapshot; online rooms take a break after a 
   assert.ok(Sim.snapshot(st).ot > 16);                   // 6.5 s celebration + 10 s break
   assert.strictEqual(Sim.createState().overTime, undefined);
 });
+
+test('game.js has no two functions with the same name (a later one silently replaces the first)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../public/game.js'), 'utf8');
+  const names = [...src.matchAll(/^ {2}(?:function\s+([A-Za-z_$][\w$]*)|const\s+([A-Za-z_$][\w$]*)\s*=)/gm)].map(m => m[1] || m[2]);
+  const dup = names.filter((n, i) => names.indexOf(n) !== i);
+  assert.deepStrictEqual(dup, []);
+});

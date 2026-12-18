@@ -881,7 +881,7 @@
     f.connect(g).connect(music.out);
   }
   // Horns: detuned saws, a swell and a filter that opens only half way to bright
-  function horn(t, notes, dur, v) {
+  function hornSection(t, notes, dur, v) { // not horn(): that is the goal horn
     const f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.Q.value = 1.2;
     f.frequency.setValueAtTime(320, t); f.frequency.exponentialRampToValueAtTime(2000, t + 0.07); f.frequency.exponentialRampToValueAtTime(1100, t + Math.max(0.1, dur * 0.7));
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.06); g.gain.setValueAtTime(v * 0.9, t + Math.max(0.07, dur - 0.1)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
@@ -920,7 +920,7 @@
       // The string pulse: root and third, on the eighths
       if (s % 2 === 0) strings(t, root + 24 + (s % 4 ? THIRDS[bar] : 0), S16 * 1.6, s % 8 === 0 ? 1 : 0.75);
       // Horns: the theme doubled an octave below
-      for (const [ns, m, len] of THEME[bar]) if (ns === s) horn(t, [m, m - 12], S16 * len * 0.97, 0.12);
+      for (const [ns, m, len] of THEME[bar]) if (ns === s) hornSection(t, [m, m - 12], S16 * len * 0.97, 0.12);
       music.next += S16; music.step++;
     }
   }
