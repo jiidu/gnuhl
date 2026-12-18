@@ -833,12 +833,17 @@
   // An original big-game theme: brass horns over heavy power chords, a steady backbeat, toms and
   // a soft string pulse, in D major with the bold flat-six and flat-seven chords. Weighty but
   // upbeat, nothing high and busy. 8 bars of 16th-note steps, then it starts over.
-  const music = { on: true, playing: false, next: 0, step: 0, out: null, noise: null, dist: null };
+  // track: 'theme' in the menus and stoppages, 'replay' under goal replays
+  const music = { on: true, playing: false, next: 0, step: 0, out: null, noise: null, dist: null, track: 'theme' };
   const BPM = 120, S16 = 60 / BPM / 4;
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-  function startMusic() {
+  function startMusic(track) {
     if (!ac || music.playing || !music.on) return;
-    music.out = ac.createGain(); music.out.gain.value = 0.3; music.out.connect(ac.destination);
+    music.track = track || 'theme';
+    music.out = ac.createGain(); music.out.connect(ac.destination);
+    // The replay music fades in under the goal horn; the theme starts at once
+    if (music.track === 'replay') { music.out.gain.setValueAtTime(0.0001, ac.currentTime); music.out.gain.linearRampToValueAtTime(0.45, ac.currentTime + 1.2); }
+    else music.out.gain.value = 0.3;
     const len = ac.sampleRate * 0.3, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     music.noise = b;
@@ -904,6 +909,7 @@
   ];
   function scheduleMusic() {
     if (!music.playing || !ac) return;
+    if (music.track === 'replay') return scheduleReplay();
     while (music.next < ac.currentTime + 0.25) {
       const st = music.step % 128, bar = (st / 16) | 0, s = st % 16, t = music.next, root = ROOTS[bar];
       // Drums: heavy kick on 1, the "and" of 2 and 3, a dark snare on 2 and 4, toms walking into each new line
@@ -922,6 +928,40 @@
       // Horns: the theme doubled an octave below
       for (const [ns, m, len] of THEME[bar]) if (ns === s) hornSection(t, [m, m - 12], S16 * len * 0.97, 0.12);
       music.next += S16; music.step++;
+    }
+  }
+
+  // ---------------- Replay music: tense and building ----------------
+  // D minor over a pedal: a pulsing low ostinato, a heartbeat kick, high strings creeping up by
+  // half steps, and a riser and snare roll into the top of every 4 bars.
+  const R16 = 60 / 96 / 4;
+  const R_CHORDS = [[50, 53, 57], [50, 53, 58], [50, 53, 57], [51, 55, 58]]; // Dm, Dm(b6), Dm, Eb
+  const R_CREEP = [69, 70, 71, 72];                                         // A, Bb, B, C: one step closer each bar
+  function riser(t, dur) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = music.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 1.5;
+    f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(5000, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.05);
+    s.connect(f).connect(g).connect(music.out); s.start(t); s.stop(t + dur + 0.1);
+  }
+  function scheduleReplay() {
+    while (music.next < ac.currentTime + 0.25) {
+      const st = music.step % 64, bar = (st / 16) | 0, s = st % 16, t = music.next, ch = R_CHORDS[bar];
+      // Heartbeat: a double kick on every beat pair, toms closing each bar
+      if (s === 0 || s === 3 || s === 8 || s === 11) kick(t, s % 8 ? 0.55 : 0.85);
+      if (s === 14) tom(t, 98, 0.6);
+      if (s === 15) tom(t, 82, 0.7);
+      // Low ostinato on the pedal D, accent every beat; bass doubles it below
+      strings(t, [38, 38, 45, 38][s % 4] + 12, R16 * 0.8, s % 4 === 0 ? 1.7 : 1.1);
+      if (s % 4 === 0) bass(t, 38, R16 * 3);
+      // High strings hold a creeping note over the bar, and the chord's top answers on the off-beat
+      if (s === 0) { strings(t, R_CREEP[bar], R16 * 15, 1.4); strings(t, R_CREEP[bar] + 12, R16 * 15, 0.8); }
+      if (s === 8) hornSection(t, [ch[0], ch[2]], R16 * 6, 0.11);
+      if (s === 0 && bar === 0) timp(t, 50, 0.9);
+      // The last bar winds up: a snare roll that grows and a riser into the top
+      if (bar === 3) { if (s >= 8) snare(t, 0.25 + (s - 8) * 0.08); if (s === 0) riser(t, R16 * 16); }
+      else if (s === 12) snare(t, 0.45);
+      music.next += R16; music.step++;
     }
   }
 
@@ -1852,10 +1892,16 @@
     if (screen) return music.playing;
     if (mode === 'attract' || !lastView) return false;
     if (lastView.ph === 'over') return false;               // the fanfare and the crowd own the end of the game
+    if (replay && replay.frames) return true;                 // the replay has its own music, fading in under the horn
     if (time - hornAt < 3.2) return false;                   // let the goal horn ring out first
     return !!replay || lastView.ph !== 'play';
   }
-  function menuMusic() { if (!ac) return; const w = wantMusic(); if (w && !music.playing) startMusic(); else if (!w && music.playing) stopMusic(); }
+  function menuMusic() {
+    if (!ac) return;
+    const w = wantMusic(), track = replay && replay.frames ? 'replay' : 'theme';
+    if (w && music.playing && music.track !== track) stopMusic();   // switch tracks: the old one fades out
+    if (w && !music.playing) startMusic(track); else if (!w && music.playing) stopMusic();
+  }
   const firstGesture = () => { unlockAudio(); menuMusic(); };
   addEventListener('pointerdown', firstGesture, { once: true }); addEventListener('keydown', firstGesture, { once: true });
 
