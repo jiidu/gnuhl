@@ -24,11 +24,20 @@
     return { code, state, clients: new Set(), inputs: [null, null, null, null], press: [{}, {}, {}, {}], tick: 0, emptySince: 0 };
   }
 
+  // A name for a player who did not pick one: an animal and a number, at most 12 characters
+  const ANIMALS = ['Gnu', 'Tux', 'Penguin', 'Walrus', 'Moose', 'Bison', 'Yak', 'Lynx', 'Otter', 'Beaver', 'Wolf', 'Bear',
+    'Puffin', 'Seal', 'Reindeer', 'Badger', 'Fox', 'Hare', 'Owl', 'Orca', 'Narwhal', 'Musk Ox', 'Wolverine', 'Ermine'];
+  function animalName(n) {
+    if (n === undefined) n = Math.floor(Math.random() * 1e6);
+    const a = ANIMALS[n % ANIMALS.length], num = String(10 + Math.floor(n / ANIMALS.length) % 90);
+    return (a + ' ' + num).length <= 12 ? a + ' ' + num : a + num;
+  }
+
   // Letters, digits, Finnish letters, dash and space, at most 12; a guest name when empty or banned
   function cleanName(raw, id, bannedWords) {
     let name = String(raw || '').replace(/[^A-Za-z0-9ÄÖäö\- ]/g, '').trim().slice(0, 12);
     const low = name.toLowerCase();
-    if (!name || (bannedWords || []).some(w => w && low.includes(String(w).toLowerCase()))) name = 'Guest-' + (1000 + (id % 9000));
+    if (!name || (bannedWords || []).some(w => w && low.includes(String(w).toLowerCase()))) name = animalName(id);
     return name;
   }
 
@@ -92,5 +101,5 @@
     return events;
   }
 
-  return { create, cleanName, join, leave, input, step, SLOT_ORDER };
+  return { create, cleanName, animalName, join, leave, input, step, SLOT_ORDER };
 });

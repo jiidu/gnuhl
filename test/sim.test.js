@@ -82,7 +82,8 @@ test('rooms fill home, away, home, away; spectators move up; snapshots go to eve
   Room.step(r, DT); Room.step(r, DT);                    // a snapshot every other step
   assert.strictEqual(c[3].got.filter(m => m.t === 's').length, 1);
   assert.strictEqual(Room.cleanName('  <b>Jiidu</b>!!  ', 7), 'bJiidub');
-  assert.strictEqual(Room.cleanName('', 7), 'Guest-1007');
+  assert.strictEqual(Room.cleanName('', 7), 'Lynx 10');
+  for (let n = 0; n < 3000; n++) assert.match(Room.animalName(n), /^[A-Za-z ]+ ?\d\d$/), assert.ok(Room.animalName(n).length <= 12);
 });
 
 test('online rooms hold every faceoff for the 3-2-1 and tell the clients how long is left', () => {

@@ -4,6 +4,14 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.4
+
+- The MULTIPLAYER screen is laid out in two boxes: JOIN A GAME (the list, refresh, and the room and
+  password fields only when the picked game needs them) and HOST A GAME (its own optional password).
+  Your name is at the top, BACK at the bottom.
+- A player who has not typed a name gets an animal name, such as Gnu 10, Tux 23 or Penguin 58,
+  instead of Guest. The server gives one too for an empty or banned name.
+
 ## 0.4.3
 
 - Online and hosted games count 3-2-1 PUCK OFF! at every faceoff too: the room holds the faceoff

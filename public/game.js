@@ -1613,7 +1613,7 @@
   const statusUrl = wsUrl => wsUrl.replace(/^ws/, 'http') + '/status';
   async function refreshServers() {
     const gen = ++srvGen;
-    srvs = []; srvPick = -1; drawServers(); srvMsg('LOOKING FOR SERVERS…');
+    srvs = []; srvPick = -1; drawServers(); srvFields(); srvMsg('LOOKING FOR GAMES…');
     const add = s => { if (gen === srvGen && !srvs.some(o => o.url === s.url)) { srvs.push(s); drawServers(); } };
     const here = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
     const jobs = [];
@@ -1646,11 +1646,17 @@
   function pickServer(i, join) {
     const s = srvs[i]; if (!s || s.protocol !== Sim.PROTOCOL) return;
     if (join && i === srvPick) { joinServer(); return; }
-    srvPick = i; drawServers();
+    srvPick = i; drawServers(); srvFields();
+  }
+  // Room only for a server (a hosted game is one room); password only when the pick needs one
+  function srvFields() {
+    const s = srvs[srvPick];
+    $('mp-room-row').hidden = !s || !!s.game;
+    $('mp-pw-row').hidden = !s || !s.passworded;
   }
   function joinServer() {
     const s = srvs[srvPick];
-    if (!s) { srvMsg('PICK A SERVER FIRST.'); return; }
+    if (!s) { srvMsg('PICK A GAME FROM THE LIST FIRST.'); return; }
     const room = $('mp-room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PUBLIC';
     nameIn.value = $('mp-name').value;
     unlockAudio();
@@ -1663,7 +1669,7 @@
     nameIn.value = $('mp-name').value;
     unlockAudio();
     const name = cleanName();
-    startHost(name, name.toUpperCase() + "'S GAME", $('mp-pw').value);
+    startHost(name, name.toUpperCase() + "'S GAME", $('mp-hpw').value);
   }
   $('srv-list').addEventListener('click', e => { const b = e.target.closest('.srv'); if (b) pickServer(+b.dataset.i, true); });
   $('btn-srv-back').addEventListener('click', () => show('menu'));
@@ -1735,10 +1741,10 @@
   }
 
   const nameIn = $('name'), roomIn = $('room');
-  nameIn.value = 'Guest-' + (1000 + Math.floor(Math.random() * 9000));
+  nameIn.value = Room.animalName();
   const params = new URLSearchParams(location.search);
   if (params.get('room')) roomIn.value = params.get('room').toUpperCase().slice(0, 8);
-  const cleanName = () => (nameIn.value.trim().replace(/[^A-Za-z0-9ÄÖäö\- ]/g, '').slice(0, 12) || 'Guest');
+  const cleanName = () => (nameIn.value.trim().replace(/[^A-Za-z0-9ÄÖäö\- ]/g, '').slice(0, 12) || (nameIn.value = Room.animalName()));
   function unlockAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } }
 
   // Title
@@ -1819,7 +1825,7 @@
       if (e.code === 'Enter' && document.activeElement === document.body) { $('btn-start').click(); return; }
     }
     if ((e.code === 'ArrowDown' || e.code === 'ArrowUp') && !typing) {
-      const list = [...$(screen).querySelectorAll('.opt')].filter(o => !o.hidden && o.getAttribute('aria-disabled') !== 'true');
+      const list = [...$(screen).querySelectorAll('.opt')].filter(o => o.offsetParent && o.getAttribute('aria-disabled') !== 'true');
       if (!list.length) return;
       e.preventDefault();
       const i = list.indexOf(document.activeElement);
