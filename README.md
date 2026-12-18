@@ -30,7 +30,7 @@ Open **http://localhost:3000**.
 
 - **Single player**: pick your team and the opponent from 32 teams; you and a bot teammate play two bots.
 - **GnuTV**: watch a game between two random teams where every player is a bot.
-- **Multiplayer**: coming soon. It can be tested with `http://<your-IP>:3000/?online=1&room=CODE`.
+- **Multiplayer**: pick a server from the list, or the server the page came from, and a room code.
 
 `npm run build` makes a single-file version, `dist/gnuhl.html`, that works without a server (bots only).
 Teams use real city names with made-up nicknames and their colours only. GnuHL is not affiliated
@@ -62,6 +62,7 @@ with any league or team.
 public/sim.js     Game logic: physics, goalies, bots (same code in the browser and on the server)
 public/game.js    Browser: renderer, controls, HUD, sound, replays, networking
 server.js         Node server: serves the page and runs online rooms over WebSocket
+master/           Server list: a Cloudflare Worker that game servers announce themselves to
 test/             Automated checks and balance measurements
 ```
 
@@ -90,6 +91,11 @@ For HTTPS on the internet, the included `docker-compose.yml` runs GnuHL behind
 [Caddy](https://caddyserver.com): put your domain in `Caddyfile`, copy the config to
 `data/server.config.json` with `"trustProxy": true`, and run `docker compose up -d`.
 
+To show your server in the game's MULTIPLAYER list, set `"publicUrl": "wss://gnuhl.example.com"`
+in `server.config.json`. The address must be `wss://` on a domain (the Docker + Caddy setup above),
+because the game on an HTTPS page can only connect to secure servers. The list itself is a
+Cloudflare Worker in `master/`.
+
 `server.config.json` sets the server name and message, port, password, limits (rooms, spectators,
 connections and messages per address), banned nickname words and gameplay `rules`
 (for example `{ "WIN_GOALS": 5 }`; allowed keys are `Sim.RULE_KEYS` in `sim.js`). See
@@ -103,7 +109,7 @@ the server's name, version and player counts as JSON.
 
 - No client-side prediction yet, so online play is laggy on a high ping.
 - No offsides, penalties or fights yet.
-- No public server list or matchmaking yet.
+- No matchmaking yet.
 - No touch controls, so no mobile play.
 
 ## License

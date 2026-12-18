@@ -12,5 +12,6 @@
   "rules": {
     "WIN_GOALS": 3
   },
-  "bansFile": "bans.json"
+  "bansFile": "bans.json",
+  "publicUrl": ""
 }

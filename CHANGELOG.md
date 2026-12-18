@@ -4,6 +4,13 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.0
+
+- Server list: MULTIPLAYER on the title screen shows the game servers that are online, with
+  players, ping and a password lock, and joins one with a name and a room code.
+- Game servers with `"publicUrl": "wss://..."` in `server.config.json` announce themselves to the
+  list once a minute. The list is a Cloudflare Worker in `master/`.
+
 ## 0.3.0
 
 - Every faceoff, also after a goal, starts with the 3-2-1 PUCK OFF! countdown. It waits until the

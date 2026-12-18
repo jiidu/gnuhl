@@ -29,6 +29,8 @@ const DEFAULTS = {
   bannedWords: [],              // nicknames containing these are replaced with a guest name
   rules: {},                    // gameplay overrides, e.g. { "WIN_GOALS": 5, "BOT_SPEED": 0.9 }
   bansFile: 'bans.json',
+  publicUrl: '',                // e.g. "wss://gnuhl.example.com": set it to show this server in the in-game server list
+  serverList: 'https://gnuhl-servers.jp-hakoluoto.workers.dev', // the list servers announce themselves to
 };
 const CONFIG_PATH = process.env.GNUHL_CONFIG || path.join(__dirname, 'server.config.json');
 let config = { ...DEFAULTS };
@@ -238,9 +240,27 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
 
+// ---------- Server list: announce this server once a minute when publicUrl is set ----------
+let listed = null; // last announcement result, to log only changes
+async function announce() {
+  try {
+    const r = await fetch(config.serverList.replace(/\/$/, '') + '/announce', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: config.publicUrl }), signal: AbortSignal.timeout(10000),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || 'HTTP ' + r.status);
+    if (listed !== true) console.log('Listed in the server list as', config.publicUrl);
+    listed = true;
+  } catch (e) {
+    if (listed !== false) console.log('Server list announcement failed:', e.message);
+    listed = false;
+  }
+}
+
 server.listen(config.port, () => {
   console.log(`${config.name} – GnuHL ${pkg.version} (protocol ${Sim.PROTOCOL}) running on http://localhost:${config.port}`);
   if (config.password) console.log('Password protected.');
   if (Object.keys(rules).length) console.log('Custom rules:', rules);
   console.log('Type help for admin commands.');
+  if (config.publicUrl && config.serverList) { announce(); setInterval(announce, 60000).unref(); }
 });

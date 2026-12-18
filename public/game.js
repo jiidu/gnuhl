@@ -1314,16 +1314,19 @@
 
   function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; }
 
-  function startOnline(name, code) {
+  // base: the server's ws:// or wss:// address; by default the server this page came from
+  function startOnline(name, code, base, pw) {
     closeNet();
     roomCode = code;
     hud.status.textContent = 'Connecting to room ' + code + '…';
-    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    const here = !base;
+    base = base || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+    pw = pw ?? $('pw').value;
     let opened = false;
     try {
-      ws = new WebSocket(proto + location.host + '/ws?v=' + Sim.PROTOCOL + '&room=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name) +
-        ($('pw').value ? '&pw=' + encodeURIComponent($('pw').value) : ''));
-    } catch (e) { netFail(); return; }
+      ws = new WebSocket(base + '/ws?v=' + Sim.PROTOCOL + '&room=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name) +
+        (pw ? '&pw=' + encodeURIComponent(pw) : ''));
+    } catch (e) { netFail(here); return; }
     ws.onopen = () => { opened = true; };
     ws.onmessage = ev => {
       const m = JSON.parse(ev.data);
@@ -1331,7 +1334,7 @@
         mySlot = m.slot; mode = 'online'; paused = false; hideMenu();
         Sim.applyRules(m.rules || {}); setWinLabel(); serverName = m.server || '';
         if (m.motd) banner('<b>' + esc(serverName || 'SERVER') + '</b><span>' + esc(m.motd) + '</span>');
-        window.history.replaceState(null, '', '?room=' + encodeURIComponent(code));
+        if (here) window.history.replaceState(null, '', '?room=' + encodeURIComponent(code));
         stats = blankStats(); statsAt = -1; overInfo = null;
         toast(m.slot >= 0 ? 'YOU PLAY FOR ' + TEAMS[m.slot < 2 ? 0 : 1].team.abbr : 'SPECTATING');
       } else if (m.t === 's') {
@@ -1342,18 +1345,87 @@
       else if (m.t === 'say') banner('<b>SERVER</b><span>' + esc(m.text) + '</span>');
       else if (m.t === 'error' || m.t === 'kicked') { serverMsg = m.text || ''; }
     };
-    ws.onerror = () => { if (!opened) netFail(); };
+    ws.onerror = () => { if (!opened) netFail(here); };
     ws.onclose = () => {
       const why = serverMsg; serverMsg = '';
       if (why) { closeNet(); mode = 'attract'; mySlot = -1; Object.assign(Sim.K, DEFAULT_RULES); setWinLabel(); showMenu(why); return; }
-      if (opened) { mode = 'attract'; mySlot = -1; Object.assign(Sim.K, DEFAULT_RULES); setWinLabel(); showMenu('Lost connection to the server.'); } else netFail();
+      if (opened) { mode = 'attract'; mySlot = -1; Object.assign(Sim.K, DEFAULT_RULES); setWinLabel(); showMenu('Lost connection to the server.'); } else netFail(here);
     };
   }
-  function netFail() {
+  function netFail(here) {
     closeNet();
     mode = 'attract'; mySlot = -1;
-    showMenu('Online play needs the game server. Start it with npm start and open http://localhost:3000 (see the README). Playing against bots works without a server.');
+    showMenu(here ? 'Online play needs the game server. Start it with npm start and open http://localhost:3000 (see the README). Playing against bots works without a server.'
+      : 'Could not connect to the server. It may be down or full; try another one.');
   }
+
+  // ---------------- Server list ----------------
+  // Game servers announce themselves to the list (master/ in the source); the server this page
+  // came from is shown first when the page was served by a GnuHL server.
+  const SERVER_LIST = 'https://gnuhl-servers.jp-hakoluoto.workers.dev';
+  let srvs = [], srvPick = -1, srvGen = 0;
+  const srvMsg = t => { $('srv-msg').textContent = t; };
+  async function probe(url) {
+    // Ask a server for its /status; the second request's time is the ping (the first sets up the connection)
+    let st = null, ms = -1;
+    for (let k = 0; k < 2; k++) {
+      const t0 = performance.now();
+      try {
+        const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+        if (!r.ok) return null;
+        st = await r.json(); ms = Math.round(performance.now() - t0);
+      } catch (e) { return st ? { st, ms } : null; }
+    }
+    return { st, ms };
+  }
+  const statusUrl = wsUrl => wsUrl.replace(/^ws/, 'http') + '/status';
+  async function refreshServers() {
+    const gen = ++srvGen;
+    srvs = []; srvPick = -1; drawServers(); srvMsg('LOOKING FOR SERVERS…');
+    const add = s => { if (gen === srvGen && !srvs.some(o => o.url === s.url)) { srvs.push(s); drawServers(); } };
+    const here = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+    const jobs = [];
+    if (location.protocol.startsWith('http')) jobs.push(probe(location.origin + '/status').then(p => { if (p && p.st && p.st.name) add({ ...p.st, url: here, here: true, ping: p.ms }); }));
+    let listOk = true;
+    jobs.push(fetch(SERVER_LIST + '/servers', { cache: 'no-store', signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(d => {
+      for (const s of d.servers || []) {
+        if (location.protocol === 'https:' && !s.url.startsWith('wss:')) continue; // an HTTPS page can only reach wss://
+        if (s.url === here) continue;
+        const row = { ...s, ping: -1 }; add(row);
+        probe(statusUrl(s.url)).then(p => { if (gen !== srvGen) return; row.ping = p ? p.ms : -2; if (p && p.st) Object.assign(row, { players: p.st.players, passworded: !!p.st.passworded }); drawServers(); });
+      }
+    }).catch(() => { listOk = false; }));
+    await Promise.all(jobs);
+    if (gen !== srvGen) return;
+    srvMsg(srvs.length ? '' : listOk ? 'NO SERVERS ONLINE RIGHT NOW. HOST ONE, OR PLAY SINGLE PLAYER.' : 'COULD NOT REACH THE SERVER LIST. CHECK YOUR CONNECTION AND TRY AGAIN.');
+    if (srvPick < 0 && srvs.length) pickServer(0, false);
+  }
+  function drawServers() {
+    $('srv-list').innerHTML = srvs.map((s, i) => {
+      const other = s.protocol !== Sim.PROTOCOL;
+      const ping = s.ping >= 0 ? s.ping + ' MS' : s.ping === -2 ? 'NO ANSWER' : '…';
+      const meta = other ? 'OTHER VERSION' : (s.players | 0) + ' PLAYING · ' + ping + (s.passworded ? ' · PASSWORD' : '');
+      return `<button class="opt srv${i === srvPick ? ' picked' : ''}" data-i="${i}"${other ? ' aria-disabled="true"' : ''}><span>${esc(s.here ? s.name + ' (THIS SITE)' : s.name)}` +
+        (s.motd ? `<span class="motd">${esc(s.motd)}</span>` : '') + `</span><span class="meta">${meta}</span></button>`;
+    }).join('');
+  }
+  function pickServer(i, join) {
+    const s = srvs[i]; if (!s || s.protocol !== Sim.PROTOCOL) return;
+    if (join && i === srvPick) { joinServer(); return; }
+    srvPick = i; $('mp-pw-row').hidden = !s.passworded; drawServers();
+  }
+  function joinServer() {
+    const s = srvs[srvPick];
+    if (!s) { srvMsg('PICK A SERVER FIRST.'); return; }
+    const room = $('mp-room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PUBLIC';
+    nameIn.value = $('mp-name').value;
+    unlockAudio();
+    startOnline(cleanName(), room, s.here ? null : s.url, s.passworded ? $('mp-pw').value : '');
+  }
+  $('srv-list').addEventListener('click', e => { const b = e.target.closest('.srv'); if (b) pickServer(+b.dataset.i, true); });
+  $('btn-srv-back').addEventListener('click', () => show('menu'));
+  $('btn-srv-refresh').addEventListener('click', () => refreshServers());
+  $('btn-srv-join').addEventListener('click', () => joinServer());
 
   // Blend two snapshots (positions, stick, puck, goalies); used for online smoothing and for
   // rendering between fixed 60 Hz simulation steps on any refresh rate.
@@ -1384,7 +1456,7 @@
 
   // ---------------- Menus ----------------
   // Screens: title (#menu), team select (#teams), pause (#pause), controls/about window (#dialog)
-  const SCREENS = ['menu', 'teams', 'pause', 'dialog', 'stats', 'intro'];
+  const SCREENS = ['menu', 'teams', 'pause', 'dialog', 'stats', 'intro', 'servers'];
   let screen = 'menu', dialogBack = 'menu';
   const overlayOpen = () => screen !== '';
   function show(name, msg) {
@@ -1396,6 +1468,7 @@
     if (name === 'pause') focusFirst('opts-pause');
     if (name === 'teams') { drawTeamCards(); $('btn-start').focus({ preventScroll: true }); }
     if (name === 'dialog') $('btn-close').focus({ preventScroll: true });
+    if (name === 'servers') { $('mp-name').value = nameIn.value; $('btn-srv-join').focus({ preventScroll: true }); refreshServers(); }
     if (name === 'stats') focusFirst('opts-stats');
     if (typeof menuMusic === 'function' && ac) menuMusic();
   }
@@ -1409,7 +1482,7 @@
   function hideMenu() { show(''); }
   function toggleMenu() {
     if (screen === 'dialog') { show(dialogBack); return; }
-    if (screen === 'teams') { show('menu'); return; }
+    if (screen === 'teams' || screen === 'servers') { show('menu'); return; }
     if (screen === 'stats') { leaveStats(); return; }
     if (screen === 'intro') { skipIntro(); return; }
     if (intro && intro.step >= 0 && intro.step < 3) return; // no pausing in the middle of the countdown
@@ -1427,7 +1500,7 @@
   // Title
   $('btn-single').addEventListener('click', () => { unlockAudio(); show('teams'); });
   $('btn-tv').addEventListener('click', () => { unlockAudio(); startTV(); });
-  $('btn-multi').addEventListener('click', () => { hud.status.textContent = 'Multiplayer is coming soon.'; });
+  $('btn-multi').addEventListener('click', () => { unlockAudio(); show('servers'); });
   $('btn-controls').addEventListener('click', () => openDialog('controls', 'menu'));
   $('btn-about').addEventListener('click', () => openDialog('about', 'menu'));
   function openDialog(which, back) {
