@@ -4,6 +4,12 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.7
+
+- The intro with the matchup and the controls stays until you are ready: click, press Enter or
+  Space, or press Start on a gamepad. It no longer goes away by itself after 9 seconds.
+  GnuTV, with nothing to read, still starts by itself.
+
 ## 0.4.6
 
 - Fixed a loud, constant drone with sound on: every note of the new theme also blew the goal

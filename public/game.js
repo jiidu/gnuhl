@@ -1355,7 +1355,8 @@
     startIntro();
   }
 
-  // Intro: matchup and controls (up to 9 s or until a click/Enter), then 3-2-1 PUCK OFF!
+  // Intro: matchup and controls until the player is ready (a click, Enter or gamepad Start), then 3-2-1 PUCK OFF!
+  // GnuTV has no controls to read, so it goes on by itself after 9 s.
   var intro = { t: 0, step: -1, el: $('intro'), cd: $('countdown') };
   function startIntro() {
     for (const [k, t] of [['home', 0], ['away', 1]]) {
@@ -1364,6 +1365,7 @@
       $('iv-st-' + k).style.background = `linear-gradient(${TEAMS[t].J} 0 50%, ${TEAMS[t].W} 50%)`;
     }
     intro.el.querySelector('.ctrlwin').style.display = mode === 'tv' ? 'none' : ''; // nothing to control in GnuTV
+    intro.el.querySelector('.introskip').textContent = mode === 'tv' ? 'CLICK OR PRESS ENTER TO START' : 'READY? CLICK, PRESS ENTER OR GAMEPAD START';
     intro.t = 0; intro.step = -1; intro.cd.innerHTML = '';
     show('intro');
   }
@@ -1378,7 +1380,7 @@
     menuMusic();
   }
   function tickIntro(dt) {
-    if (screen === 'intro') { intro.t += dt; if (intro.t > 9) skipIntro(); return; }
+    if (screen === 'intro') { intro.t += dt; if (mode === 'tv' && intro.t > 9) skipIntro(); return; }
     if (intro.step < 0) return;
     intro.t += dt;
     if (intro.t >= 0.8) {
