@@ -84,3 +84,33 @@ test('rooms fill home, away, home, away; spectators move up; snapshots go to eve
   assert.strictEqual(Room.cleanName('  <b>Jiidu</b>!!  ', 7), 'bJiidub');
   assert.strictEqual(Room.cleanName('', 7), 'Guest-1007');
 });
+
+test('online rooms hold every faceoff for the 3-2-1 and tell the clients how long is left', () => {
+  const Room = require('../public/room.js');
+  const r = Room.create('COUNT');
+  const c = { name: 'P', got: [], send(t) { this.got.push(JSON.parse(t)); }, isOpen: () => true };
+  Room.join(r, c, 0);
+  for (let i = 0; i < 60 * 2.3; i++) Room.step(r, DT);
+  assert.strictEqual(r.state.phase, 'faceoff');          // still counting after 2.3 s
+  const fts = c.got.filter(m => m.t === 's').map(m => m.s.ft);
+  assert.ok(fts[0] > 2.3 && fts.at(-1) < 0.2 && fts.every((x, i) => i === 0 || x <= fts[i - 1]));
+  for (let i = 0; i < 12; i++) Room.step(r, DT);
+  assert.strictEqual(r.state.phase, 'play');             // PUCK OFF
+  assert.strictEqual(Sim.createState().phaseT, 1.2);     // the browser's own games count on their own
+});
+
+test('a bot with the puck and an open lane in the slot shoots instead of circling', () => {
+  let shot = 0;
+  for (let n = 0; n < 50; n++) {
+    const s = Sim.createState(); s.phase = 'play';
+    const p = s.players[0], G = Sim.GOALS[p.team];
+    for (const o of s.players) if (o.team !== p.team) { o.x = 20; o.z = Sim.L / 2; }
+    p.x = Sim.MID + 8; p.z = G.z + G.dir * 45; p.fx = 0; p.fz = -G.dir; s.puck.owner = 0;
+    for (let f = 0; f < 60; f++) {
+      Sim.step(s, s.players.map(q => (q.i === 0 ? Sim.botInput(s, 0) : Sim.EMPTY)), DT);
+      if (s.events.some(e => e.t === 'wrist' || e.t === 'slap')) { shot++; break; }
+      s.events.length = 0;
+    }
+  }
+  assert.ok(shot >= 45, 'shots within a second: ' + shot + '/50');
+});

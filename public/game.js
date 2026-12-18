@@ -1148,7 +1148,7 @@
     statsAuto = 0; overInfo = null; stats = blankStats(); show('');
   }
   function leaveStats() {
-    statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = ''; hold = false; foDone = false;
+    statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = ''; netBeat = ''; hold = false; foDone = false;
     if (mode === 'tv' && tvBack) { applyTeams(tvBack[0], tvBack[1]); tvBack = null; } // GnuTV does not change the player's own teams
     if (replay) endReplay();
     closeNet(); mode = 'attract'; mySlot = -1; paused = false; state = Sim.createState(); prevSnap = curSnap = null;
@@ -1316,10 +1316,25 @@
       countBeat();
     }
   }
+  // Online and hosted games: the room holds the faceoff and says how long is left (v.ft); show the same 3-2-1
+  let netBeat = '', netBeatT = 0;
+  function netCountdown(v) {
+    let b = '';
+    if (v.ph === 'faceoff' && v.ft > 0 && v.ft <= 2.45) b = String(Math.min(3, Math.ceil(v.ft / 0.8)));
+    else if (netBeat === 'GO') b = time - netBeatT < 0.8 ? 'GO' : '';  // PUCK OFF! stays for a beat
+    else if (netBeat === '1' && v.ph === 'play') b = 'GO';
+    if (b === netBeat) return;
+    netBeat = b; netBeatT = time;
+    if (!b) { intro.cd.innerHTML = ''; return; }
+    const go = b === 'GO';
+    intro.cd.className = 'countdown' + (go ? ' go' : '');
+    intro.cd.innerHTML = '<span>' + (go ? 'PUCK OFF!' : b) + '</span>';
+    if (live()) { if (go) { tone('square', 1320, 0, 0.5, 0.07); tone('square', 660, 0, 0.5, 0.05); cheer(0.5); } else tone('square', 660, 0, 0.16, 0.07); }
+  }
   intro.el.addEventListener('pointerdown', e => { if (e.button === 0) skipIntro(); });
   addEventListener('keydown', e => { if (screen === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); skipIntro(); } });
 
-  function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; stopHost(); }
+  function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; stopHost(); if (netBeat) { netBeat = ''; intro.cd.innerHTML = ''; } }
 
   // base: the server's ws:// or wss:// address; by default the server this page came from
   function startOnline(name, code, base, pw) {
@@ -1398,6 +1413,7 @@
         // Listed: start playing at once, bots fill the other places until players join
         host.code = m.code; host.infoAt = 0;
         state = host.room.state; mySlot = host.me.slot; mode = 'host'; paused = false; prevSnap = curSnap = null;
+        acc = 0; hostLast = performance.now(); hostTicker.start();
         decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
         stats = blankStats(); statsAt = -1; overInfo = null; serverName = gameName;
         hideMenu();
@@ -1415,6 +1431,7 @@
   }
   function stopHost() {
     if (!host.room) return;
+    hostTicker.stop();
     if (host.sig) { host.sig.onclose = null; try { host.sig.close(); } catch (e) { } host.sig = null; }
     for (const pr of [...host.peers.values()]) { try { pr.ch.close(); pr.pc.close(); } catch (e) { } }
     host.peers.clear(); host.room = null; host.me = null;
@@ -1476,8 +1493,26 @@
     }
   }
   // The host's own frame: its input goes straight into the room, which steps and sends snapshots
-  function hostFrame(inp, dt) {
-    acc += dt;
+  // The hosted game runs on the clock, not on the screen: a browser stops drawing a tab in the
+  // background, but the game must go on for the others. A worker's timer keeps ticking there.
+  let hostLast = 0, hostInp = {};
+  const hostTicker = (() => {
+    try {
+      const src = 'let t=null;onmessage=e=>{clearInterval(t);t=e.data?setInterval(()=>postMessage(0),e.data):null}';
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      w.onmessage = () => hostAdvance();
+      return { start: () => w.postMessage(8), stop: () => w.postMessage(0) };
+    } catch (e) {
+      let t = null; // No workers here (a page opened from a file): a plain timer, slower in the background
+      return { start: () => { clearInterval(t); t = setInterval(hostAdvance, 8); }, stop: () => { clearInterval(t); t = null; } };
+    }
+  })();
+  function hostAdvance() {
+    if (mode !== 'host' || !host.room) return;
+    const now = performance.now();
+    acc += Math.min(0.25, (now - hostLast) / 1000); hostLast = now;
+    // In the background the host's own player stands still: no keys reach a hidden tab
+    const inp = document.hidden ? {} : hostInp;
     while (acc >= 1 / 60) {
       Room.input(host.room, host.me, consume(inp));
       prevSnap = curSnap || Sim.snapshot(state);
@@ -1486,13 +1521,17 @@
       for (const e of events) handleEvent(e);
       acc -= 1 / 60;
     }
-    if (host.sig && time >= host.infoAt) {
+    if (host.sig && now >= host.infoAt) {
       // The player count for the list, every 30 s and soon after someone joins or leaves
-      host.infoAt = time + 30;
+      host.infoAt = now + 30000;
       let players = 0, spectators = 0;
       for (const c of host.room.clients) c.slot >= 0 ? players++ : spectators++;
       sigSend({ t: 'info', players, spectators });
     }
+  }
+  function hostFrame(inp) {
+    hostInp = inp;
+    hostAdvance();
     if (!curSnap) curSnap = Sim.snapshot(state);
     return prevSnap ? lerpSnap(prevSnap, curSnap, Math.min(1, acc * 60)) : curSnap;
   }
@@ -1861,7 +1900,7 @@
       if (!curSnap) curSnap = Sim.snapshot(state);
       v = prevSnap ? lerpSnap(prevSnap, curSnap, Math.min(1, acc * 60)) : curSnap;
     } else if (mode === 'host') {
-      v = hostFrame(inp, dt);
+      v = hostFrame(inp);
     } else if (mode === 'online') {
       if (ws && ws.readyState === 1) {
         if (now - lastSend > 15) { ws.send(JSON.stringify({ t: 'in', i: consume(inp) })); lastSend = now; }
@@ -1870,6 +1909,7 @@
       v = interp() || Sim.snapshot(state);
     }
     lastView = v;
+    if (netGame() && v) netCountdown(v);
     const rv = replayView();
     if (!rv && !paused) { frameHistory.push({ t: time, v }); while (frameHistory.length && frameHistory[0].t < time - 6) frameHistory.shift(); }
     menuMusic(); scheduleMusic();
