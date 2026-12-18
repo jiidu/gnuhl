@@ -26,7 +26,10 @@ test('snapshots are plain JSON and carry the protocol fields', () => {
   for (let f = 0; f < 120; f++) Sim.step(s, s.players.map(p => Sim.botInput(s, p.i)), DT);
   const snap = Sim.snapshot(s);
   const back = JSON.parse(JSON.stringify(snap));
-  assert.deepStrictEqual(back, snap);
+  // JSON has no -0, so a -0 in the snapshot comes back as 0; that is fine on the wire
+  const noNegZero = v => (Array.isArray(v) ? v.map(noNegZero) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, noNegZero(x)])) : Object.is(v, -0) ? 0 : v);
+  assert.deepStrictEqual(back, noNegZero(snap));
   assert.strictEqual(typeof Sim.PROTOCOL, 'number');
 });
 

@@ -1137,12 +1137,13 @@
     const hits = t => P[t * 2].hit + P[t * 2 + 1].hit;
     const rows = [['SHOTS', stats.sog[0], stats.sog[1]], ['HITS', hits(0), hits(1)], ['SAVES', stats.sv[0], stats.sv[1]]];
     $('team-stats').innerHTML = rows.map(([k, a, b]) => `<tr><td class="n${a > b ? ' lead' : ''}">${a}</td><td class="k">${k}</td><td class="n${b > a ? ' lead' : ''}">${b}</td></tr>`).join('');
-    if (mode === 'local') paused = true;
+    if (counted()) paused = true;
     statsAuto = 30;
     show('stats');
   }
   function leaveStats() {
-    statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = '';
+    statsAuto = 0; overInfo = null; stats = blankStats(); intro.step = -1; intro.cd.innerHTML = ''; hold = false; foDone = false;
+    if (mode === 'tv' && tvBack) { applyTeams(tvBack[0], tvBack[1]); tvBack = null; } // GnuTV does not change the player's own teams
     if (replay) endReplay();
     closeNet(); mode = 'attract'; mySlot = -1; paused = false; state = Sim.createState(); prevSnap = curSnap = null;
     decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
@@ -1175,6 +1176,7 @@
     let net = '';
     if (mode === 'online') net = (serverName ? serverName.toUpperCase().slice(0, 24) + ' · ' : '') + 'ROOM ' + roomCode + ' · PING ' + (ping >= 0 ? ping + ' MS' : '–');
     else if (mode === 'local') net = 'VS BOTS · ESC = MENU';
+    else if (mode === 'tv') net = 'GNUTV · BOTS VS BOTS · ESC = MENU';
     setText(hud.net, 'n', net); hud.net.hidden = !net;
   }
 
@@ -1245,6 +1247,9 @@
 
   // ---------------- Game modes ----------------
   let mode = 'attract', mySlot = -1, state = Sim.createState(), paused = false;
+  // hold: the rink is frozen at a faceoff until the 3-2-1 countdown says PUCK OFF. foDone: this faceoff has had its countdown.
+  let hold = false, foDone = false, tvBack = null;
+  const counted = () => mode === 'local' || mode === 'tv'; // modes with a countdown at every faceoff and a pause menu
   let ws = null, snaps = [], roomCode = '', ping = -1, lastSend = 0, pingTimer = 0, serverName = '', serverMsg = '';
   function setWinLabel() { const el = document.querySelector('#score .l'); if (el) el.textContent = 'FIRST TO ' + Sim.K.WIN_GOALS; }
 
@@ -1253,7 +1258,21 @@
     Object.assign(Sim.K, DEFAULT_RULES); setWinLabel();
     state = Sim.createState(); prevSnap = curSnap = null; decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
     mySlot = 0; state.players[0].bot = false; state.players[0].name = name;
-    mode = 'local'; paused = true;
+    mode = 'local'; paused = true; hold = false; foDone = false;
+    stats = blankStats(); statsAt = -1; overInfo = null;
+    startIntro();
+  }
+
+  // GnuTV: two random teams, all four skaters are bots, and the viewer just watches
+  function startTV() {
+    closeNet();
+    Object.assign(Sim.K, DEFAULT_RULES); setWinLabel();
+    tvBack = teamSel.slice();
+    const a = (Math.random() * TEAM_DB.length) | 0;
+    let b = a; while (b === a) b = (Math.random() * TEAM_DB.length) | 0;
+    applyTeams(a, b);
+    state = Sim.createState(); prevSnap = curSnap = null; decals.length = 0; marks.length = 0; face.forEach(f => { f.teeth = 0; f.bruise = false; });
+    mySlot = -1; mode = 'tv'; paused = true; hold = false; foDone = false;
     stats = blankStats(); statsAt = -1; overInfo = null;
     startIntro();
   }
@@ -1266,6 +1285,7 @@
       $('iv-nick-' + k).textContent = TEAMS[t].team.name.toUpperCase();
       $('iv-st-' + k).style.background = `linear-gradient(${TEAMS[t].J} 0 50%, ${TEAMS[t].W} 50%)`;
     }
+    intro.el.querySelector('.ctrlwin').style.display = mode === 'tv' ? 'none' : ''; // nothing to control in GnuTV
     intro.t = 0; intro.step = -1; intro.cd.innerHTML = '';
     show('intro');
   }
@@ -1276,7 +1296,7 @@
     intro.cd.className = 'countdown' + (go ? ' go' : '');
     intro.cd.innerHTML = '<span>' + (go ? 'PUCK OFF!' : 3 - intro.step) + '</span>';
     if (live()) { if (go) { tone('square', 1320, 0, 0.5, 0.07); tone('square', 660, 0, 0.5, 0.05); cheer(0.5); } else tone('square', 660, 0, 0.16, 0.07); }
-    if (go) { paused = false; if (state.phase === 'faceoff') { state.phase = 'play'; state.phaseT = 0; } }
+    if (go) { paused = false; hold = false; if (state.phase === 'faceoff') { state.phase = 'play'; state.phaseT = 0; } }
     menuMusic();
   }
   function tickIntro(dt) {
@@ -1294,16 +1314,19 @@
 
   function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; }
 
-  function startOnline(name, code) {
+  // base: the server's ws:// or wss:// address; by default the server this page came from
+  function startOnline(name, code, base, pw) {
     closeNet();
     roomCode = code;
     hud.status.textContent = 'Connecting to room ' + code + '…';
-    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    const here = !base;
+    base = base || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+    pw = pw ?? $('pw').value;
     let opened = false;
     try {
-      ws = new WebSocket(proto + location.host + '/ws?v=' + Sim.PROTOCOL + '&room=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name) +
-        ($('pw').value ? '&pw=' + encodeURIComponent($('pw').value) : ''));
-    } catch (e) { netFail(); return; }
+      ws = new WebSocket(base + '/ws?v=' + Sim.PROTOCOL + '&room=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name) +
+        (pw ? '&pw=' + encodeURIComponent(pw) : ''));
+    } catch (e) { netFail(here); return; }
     ws.onopen = () => { opened = true; };
     ws.onmessage = ev => {
       const m = JSON.parse(ev.data);
@@ -1311,7 +1334,7 @@
         mySlot = m.slot; mode = 'online'; paused = false; hideMenu();
         Sim.applyRules(m.rules || {}); setWinLabel(); serverName = m.server || '';
         if (m.motd) banner('<b>' + esc(serverName || 'SERVER') + '</b><span>' + esc(m.motd) + '</span>');
-        window.history.replaceState(null, '', '?room=' + encodeURIComponent(code));
+        if (here) window.history.replaceState(null, '', '?room=' + encodeURIComponent(code));
         stats = blankStats(); statsAt = -1; overInfo = null;
         toast(m.slot >= 0 ? 'YOU PLAY FOR ' + TEAMS[m.slot < 2 ? 0 : 1].team.abbr : 'SPECTATING');
       } else if (m.t === 's') {
@@ -1322,18 +1345,87 @@
       else if (m.t === 'say') banner('<b>SERVER</b><span>' + esc(m.text) + '</span>');
       else if (m.t === 'error' || m.t === 'kicked') { serverMsg = m.text || ''; }
     };
-    ws.onerror = () => { if (!opened) netFail(); };
+    ws.onerror = () => { if (!opened) netFail(here); };
     ws.onclose = () => {
       const why = serverMsg; serverMsg = '';
       if (why) { closeNet(); mode = 'attract'; mySlot = -1; Object.assign(Sim.K, DEFAULT_RULES); setWinLabel(); showMenu(why); return; }
-      if (opened) { mode = 'attract'; mySlot = -1; Object.assign(Sim.K, DEFAULT_RULES); setWinLabel(); showMenu('Lost connection to the server.'); } else netFail();
+      if (opened) { mode = 'attract'; mySlot = -1; Object.assign(Sim.K, DEFAULT_RULES); setWinLabel(); showMenu('Lost connection to the server.'); } else netFail(here);
     };
   }
-  function netFail() {
+  function netFail(here) {
     closeNet();
     mode = 'attract'; mySlot = -1;
-    showMenu('Online play needs the game server. Start it with npm start and open http://localhost:3000 (see the README). Playing against bots works without a server.');
+    showMenu(here ? 'Online play needs the game server. Start it with npm start and open http://localhost:3000 (see the README). Playing against bots works without a server.'
+      : 'Could not connect to the server. It may be down or full; try another one.');
   }
+
+  // ---------------- Server list ----------------
+  // Game servers announce themselves to the list (master/ in the source); the server this page
+  // came from is shown first when the page was served by a GnuHL server.
+  const SERVER_LIST = 'https://gnuhl-servers.jp-hakoluoto.workers.dev';
+  let srvs = [], srvPick = -1, srvGen = 0;
+  const srvMsg = t => { $('srv-msg').textContent = t; };
+  async function probe(url) {
+    // Ask a server for its /status; the second request's time is the ping (the first sets up the connection)
+    let st = null, ms = -1;
+    for (let k = 0; k < 2; k++) {
+      const t0 = performance.now();
+      try {
+        const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+        if (!r.ok) return null;
+        st = await r.json(); ms = Math.round(performance.now() - t0);
+      } catch (e) { return st ? { st, ms } : null; }
+    }
+    return { st, ms };
+  }
+  const statusUrl = wsUrl => wsUrl.replace(/^ws/, 'http') + '/status';
+  async function refreshServers() {
+    const gen = ++srvGen;
+    srvs = []; srvPick = -1; drawServers(); srvMsg('LOOKING FOR SERVERS…');
+    const add = s => { if (gen === srvGen && !srvs.some(o => o.url === s.url)) { srvs.push(s); drawServers(); } };
+    const here = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+    const jobs = [];
+    if (location.protocol.startsWith('http')) jobs.push(probe(location.origin + '/status').then(p => { if (p && p.st && p.st.name) add({ ...p.st, url: here, here: true, ping: p.ms }); }));
+    let listOk = true;
+    jobs.push(fetch(SERVER_LIST + '/servers', { cache: 'no-store', signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(d => {
+      for (const s of d.servers || []) {
+        if (location.protocol === 'https:' && !s.url.startsWith('wss:')) continue; // an HTTPS page can only reach wss://
+        if (s.url === here) continue;
+        const row = { ...s, ping: -1 }; add(row);
+        probe(statusUrl(s.url)).then(p => { if (gen !== srvGen) return; row.ping = p ? p.ms : -2; if (p && p.st) Object.assign(row, { players: p.st.players, passworded: !!p.st.passworded }); drawServers(); });
+      }
+    }).catch(() => { listOk = false; }));
+    await Promise.all(jobs);
+    if (gen !== srvGen) return;
+    srvMsg(srvs.length ? '' : listOk ? 'NO SERVERS ONLINE RIGHT NOW. HOST ONE, OR PLAY SINGLE PLAYER.' : 'COULD NOT REACH THE SERVER LIST. CHECK YOUR CONNECTION AND TRY AGAIN.');
+    if (srvPick < 0 && srvs.length) pickServer(0, false);
+  }
+  function drawServers() {
+    $('srv-list').innerHTML = srvs.map((s, i) => {
+      const other = s.protocol !== Sim.PROTOCOL;
+      const ping = s.ping >= 0 ? s.ping + ' MS' : s.ping === -2 ? 'NO ANSWER' : '…';
+      const meta = other ? 'OTHER VERSION' : (s.players | 0) + ' PLAYING · ' + ping + (s.passworded ? ' · PASSWORD' : '');
+      return `<button class="opt srv${i === srvPick ? ' picked' : ''}" data-i="${i}"${other ? ' aria-disabled="true"' : ''}><span>${esc(s.here ? s.name + ' (THIS SITE)' : s.name)}` +
+        (s.motd ? `<span class="motd">${esc(s.motd)}</span>` : '') + `</span><span class="meta">${meta}</span></button>`;
+    }).join('');
+  }
+  function pickServer(i, join) {
+    const s = srvs[i]; if (!s || s.protocol !== Sim.PROTOCOL) return;
+    if (join && i === srvPick) { joinServer(); return; }
+    srvPick = i; $('mp-pw-row').hidden = !s.passworded; drawServers();
+  }
+  function joinServer() {
+    const s = srvs[srvPick];
+    if (!s) { srvMsg('PICK A SERVER FIRST.'); return; }
+    const room = $('mp-room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PUBLIC';
+    nameIn.value = $('mp-name').value;
+    unlockAudio();
+    startOnline(cleanName(), room, s.here ? null : s.url, s.passworded ? $('mp-pw').value : '');
+  }
+  $('srv-list').addEventListener('click', e => { const b = e.target.closest('.srv'); if (b) pickServer(+b.dataset.i, true); });
+  $('btn-srv-back').addEventListener('click', () => show('menu'));
+  $('btn-srv-refresh').addEventListener('click', () => refreshServers());
+  $('btn-srv-join').addEventListener('click', () => joinServer());
 
   // Blend two snapshots (positions, stick, puck, goalies); used for online smoothing and for
   // rendering between fixed 60 Hz simulation steps on any refresh rate.
@@ -1364,7 +1456,7 @@
 
   // ---------------- Menus ----------------
   // Screens: title (#menu), team select (#teams), pause (#pause), controls/about window (#dialog)
-  const SCREENS = ['menu', 'teams', 'pause', 'dialog', 'stats', 'intro'];
+  const SCREENS = ['menu', 'teams', 'pause', 'dialog', 'stats', 'intro', 'servers'];
   let screen = 'menu', dialogBack = 'menu';
   const overlayOpen = () => screen !== '';
   function show(name, msg) {
@@ -1376,6 +1468,7 @@
     if (name === 'pause') focusFirst('opts-pause');
     if (name === 'teams') { drawTeamCards(); $('btn-start').focus({ preventScroll: true }); }
     if (name === 'dialog') $('btn-close').focus({ preventScroll: true });
+    if (name === 'servers') { $('mp-name').value = nameIn.value; $('btn-srv-join').focus({ preventScroll: true }); refreshServers(); }
     if (name === 'stats') focusFirst('opts-stats');
     if (typeof menuMusic === 'function' && ac) menuMusic();
   }
@@ -1385,16 +1478,16 @@
   document.addEventListener('mousemove', e => { const o = e.target.closest && e.target.closest('.opt'); if (o && o !== document.activeElement && !o.matches('[aria-disabled="true"]')) o.focus({ preventScroll: true }); });
 
   // Old call sites
-  function showMenu(msg) { if (mode === 'local' && !msg) { paused = true; show('pause'); } else show('menu', msg); }
+  function showMenu(msg) { if (counted() && !msg) { paused = true; show('pause'); } else show('menu', msg); }
   function hideMenu() { show(''); }
   function toggleMenu() {
     if (screen === 'dialog') { show(dialogBack); return; }
-    if (screen === 'teams') { show('menu'); return; }
+    if (screen === 'teams' || screen === 'servers') { show('menu'); return; }
     if (screen === 'stats') { leaveStats(); return; }
     if (screen === 'intro') { skipIntro(); return; }
     if (intro && intro.step >= 0 && intro.step < 3) return; // no pausing in the middle of the countdown
     if (mode === 'attract') return;
-    if (screen === 'pause') { show(''); paused = false; } else if (!screen) { paused = mode === 'local'; show('pause'); }
+    if (screen === 'pause') { show(''); paused = false; } else if (!screen) { paused = counted(); show('pause'); }
   }
 
   const nameIn = $('name'), roomIn = $('room');
@@ -1406,7 +1499,8 @@
 
   // Title
   $('btn-single').addEventListener('click', () => { unlockAudio(); show('teams'); });
-  $('btn-multi').addEventListener('click', () => { hud.status.textContent = 'Multiplayer is coming soon.'; });
+  $('btn-tv').addEventListener('click', () => { unlockAudio(); startTV(); });
+  $('btn-multi').addEventListener('click', () => { unlockAudio(); show('servers'); });
   $('btn-controls').addEventListener('click', () => openDialog('controls', 'menu'));
   $('btn-about').addEventListener('click', () => openDialog('about', 'menu'));
   function openDialog(which, back) {
@@ -1511,7 +1605,7 @@
   const replayEl = $('replay'), skipHint = $('skip-hint');
   function endReplay() {
     replay = null; replayEl.hidden = true; document.body.classList.remove('replaying');
-    if (mode === 'local' && state.phase === 'goal') state.phaseT = Math.min(state.phaseT, 0.4);
+    if (counted() && state.phase === 'goal') state.phaseT = Math.min(state.phaseT, 0.4);
   }
   // Enter or a click skips a goal replay, but only after it has played for a full second
   const canSkip = () => replay && replay.frames && time - replay.startAt >= 1;
@@ -1538,8 +1632,8 @@
     const dt = Math.min(0.1, (now - last) / 1000); last = now; time += dt;
     const inp = readInput();
     let v = null;
-    if (mode === 'local' || mode === 'attract') {
-      if (!paused) {
+    if (mode === 'local' || mode === 'attract' || mode === 'tv') {
+      if (!paused && !hold) {
         acc += dt;
         while (acc >= 1 / 60) {
           const ins = state.players.map(p => (mode === 'local' && p.i === mySlot ? consume(inp) : Sim.botInput(state, p.i)));
@@ -1549,6 +1643,14 @@
           for (const e of state.events) handleEvent(e);
           state.events.length = 0;
           acc -= 1 / 60;
+        }
+      }
+      // Every faceoff, also after a goal, waits for 3-2-1 PUCK OFF (once the replay and any menu are gone)
+      if (counted()) {
+        if (state.phase !== 'faceoff') foDone = false;
+        else if (!foDone) {
+          hold = true; acc = 0;
+          if (!screen && !replay && intro.step < 0) { foDone = true; intro.step = 0; intro.t = 0; countBeat(); }
         }
       }
       if (!curSnap) curSnap = Sim.snapshot(state);
