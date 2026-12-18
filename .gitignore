@@ -1,0 +1,16 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Server data that belongs to whoever runs the server
+server.config.json
+bans.json
+data/
+
+# Misc
+*.zip
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

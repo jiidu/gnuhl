@@ -1,0 +1,16 @@
+{
+  "name": "My GnuHL server",
+  "motd": "Welcome! First to three, no mercy.",
+  "port": 3000,
+  "password": "",
+  "maxRooms": 50,
+  "maxSpectatorsPerRoom": 8,
+  "maxConnectionsPerIp": 6,
+  "messagesPerSecond": 120,
+  "trustProxy": false,
+  "bannedWords": [],
+  "rules": {
+    "WIN_GOALS": 3
+  },
+  "bansFile": "bans.json"
+}

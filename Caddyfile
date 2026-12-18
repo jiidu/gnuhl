@@ -1,0 +1,5 @@
+# Replace with your own domain. Caddy fetches and renews the HTTPS certificate itself,
+# and proxies both the game page and the WebSocket (/ws) to the GnuHL container.
+gnuhl.example.com {
+	reverse_proxy gnuhl:3000
+}

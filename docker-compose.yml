@@ -1,0 +1,22 @@
+# Run GnuHL behind Caddy, which gets a free HTTPS certificate automatically.
+# 1. Point your domain (e.g. gnuhl.example.com) at this machine.
+# 2. Put your domain in Caddyfile.
+# 3. Copy server.config.example.json to data/server.config.json, set "trustProxy": true and edit the rest.
+# 4. docker compose up -d
+services:
+  gnuhl:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+volumes:
+  caddy_data:

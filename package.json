@@ -1,0 +1,32 @@
+{
+  "name": "gnuhl",
+  "version": "0.1.2",
+  "description": "GnuHL – violent 2-on-2 pixel hockey in the browser, with bots and online play",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "author": "JP Hakoluoto",
+  "keywords": [
+    "hockey",
+    "game",
+    "browser-game",
+    "pixel-art",
+    "multiplayer",
+    "websocket"
+  ],
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "build": "node scripts/build.js",
+    "test": "node --test test/sim.test.js",
+    "balance": "node test/balance/index.js",
+    "version:patch": "node scripts/bump-version.js patch",
+    "version:minor": "node scripts/bump-version.js minor",
+    "version:major": "node scripts/bump-version.js major"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
