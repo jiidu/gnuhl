@@ -112,10 +112,16 @@ function reject(ws, code, text) {
 
 function freeSlot(room, client) {
   room.clients.delete(client);
-  if (client.slot >= 0) {
-    const p = room.state.players[client.slot];
-    p.bot = true; p.name = ''; room.inputs[client.slot] = null; room.press[client.slot] = {};
-  }
+  if (client.slot < 0) return;
+  const slot = client.slot, p = room.state.players[slot];
+  room.inputs[slot] = null; room.press[slot] = {};
+  // The spectator who has waited longest takes the place (room.clients keeps the join order);
+  // with nobody waiting, a bot plays it
+  const next = [...room.clients].find(c => c.slot < 0 && c.ws.readyState === 1);
+  if (!next) { p.bot = true; p.name = ''; return; }
+  next.slot = slot; p.bot = false; p.name = next.name;
+  next.ws.send(JSON.stringify({ t: 'slot', slot }));
+  console.log(`#${next.id} ${next.name} moved from spectating to slot ${slot} in room ${room.code}`);
 }
 
 // ---------- WebSocket ----------
@@ -165,8 +171,8 @@ wss.on('connection', (ws, req) => {
     } else if (m.t === 'ping' && Number.isFinite(m.ts)) ws.send(JSON.stringify({ t: 'pong', ts: m.ts }));
   });
   ws.on('close', () => {
-    clients.delete(client); freeSlot(room, client);
     console.log(`#${id} ${client.name} left room ${code}`);
+    clients.delete(client); freeSlot(room, client);
   });
 });
 

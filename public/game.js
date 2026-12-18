@@ -1341,6 +1341,9 @@
         snaps.push({ at: performance.now(), s: m.s });
         if (snaps.length > 40) snaps.shift();
         if (m.e) for (const e of m.e) handleEvent(e);
+      } else if (m.t === 'slot') {
+        // A player left and this spectator takes their place
+        mySlot = m.slot; toast('YOU PLAY FOR ' + TEAMS[m.slot < 2 ? 0 : 1].team.abbr);
       } else if (m.t === 'pong') ping = Math.round(performance.now() - m.ts);
       else if (m.t === 'say') banner('<b>SERVER</b><span>' + esc(m.text) + '</span>');
       else if (m.t === 'error' || m.t === 'kicked') { serverMsg = m.text || ''; }
