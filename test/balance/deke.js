@@ -13,7 +13,7 @@ function trial(deke) {
   for (; f < seq + 140; f++) {
     let ax, az = -10;
     if (deke && f < seq) ax = (f < 8 ? -side : side) * 14; else ax = 0;
-    const shootNow = f >= seq && f < seq + 3;
+    const shootNow = f >= seq && f < seq + 11;   // a 0.18 s press: a shot
     const aimX = f >= seq ? (Sim.MID + side * 6.5 - me.x) : ax;
     const aimZ = f >= seq ? (g.z - me.z) : az;
     const ins = s.players.map(p => p.i === 0 ? { mx: 0, mz: 0, ax: aimX, az: aimZ, shoot: shootNow } : Sim.EMPTY);

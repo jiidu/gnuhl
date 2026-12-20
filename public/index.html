@@ -201,8 +201,7 @@
   #touch .knob.load { background: rgba(252, 60, 40, 0.6); }
   #touch .tbtn { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #000; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; text-shadow: 2px 2px 0 #000; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35); opacity: 0.8; }
   #touch .tbtn.on { opacity: 1; filter: brightness(1.4); }
-  #t-a { right: max(96px, calc(env(safe-area-inset-right) + 96px)); bottom: 18px; background: #c81818; }
-  #t-b { right: max(18px, calc(env(safe-area-inset-right) + 18px)); bottom: 62px; background: #2048c8; }
+  #t-a { right: max(24px, calc(env(safe-area-inset-right) + 24px)); bottom: 24px; width: 76px; height: 76px; background: #c81818; }
   #t-pause { left: max(12px, env(safe-area-inset-left)); top: 10px; width: 44px; height: 44px; font-size: 11px; background: #101828; border-radius: 6px; }
   #t-hint { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 8px; color: rgba(255, 255, 255, 0.75); text-shadow: 1px 1px 0 #000; white-space: nowrap; pointer-events: none; }
   /* Phones in portrait: the rink needs the width */
@@ -347,12 +346,11 @@
         <h2>CONTROLS</h2>
         <div class="ctrls">
           <div class="cbox touchonly"><div><b>LEFT THUMB</b><span>Touch anywhere on the left half and drag: skate.<br>Skate into a man to hit him</span></div></div>
-          <div class="cbox touchonly"><div><b>RIGHT THUMB</b><span>Drag on the right half: move the stick.<br>Flick towards the goal: wrist shot.<br>Pull back, then flick: slapshot</span></div></div>
-          <div class="cbox touchonly"><div><b>A</b><span>Tap: poke check / call for a pass<br>Hold without the puck: sprint</span></div></div>
-          <div class="cbox touchonly"><div><b>B</b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
+          <div class="cbox touchonly"><div><b>RIGHT THUMB</b><span>Drag on the right half: move the stick and aim.<br>Flick: a shot that way (at a teammate: saucer pass).<br>Pull back, then flick: slapshot</span></div></div>
+          <div class="cbox touchonly"><div><b>A: THE BUTTON</b><span>With the puck: short tap = pass · a bit longer = shot · long = slapshot<br>Without it: tap = poke check / call for a pass · hold = sprint</span></div></div>
           <div class="cbox mouseonly"><div class="mouse"><i class="lb"></i><i class="rb"></i></div><div><b>MOVE THE MOUSE</b><span>Stick and aim. The puck follows your blade. Quick sweep = deke</span></div></div>
-          <div class="cbox mouseonly"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>LEFT BUTTON</b><span>With the puck: tap = wrist shot · hold = slapshot<br>Without it: tap = poke check / call for a pass<br>Hold = sprint (uses stamina)</span></div></div>
-          <div class="cbox mouseonly"><div class="mouse"><i class="lb"></i><i class="rb on"></i></div><div><b>RIGHT BUTTON</b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
+          <div class="cbox mouseonly"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>THE BUTTON (LEFT)</b><span>With the puck, aimed with the mouse: short tap = pass · a bit longer = shot (at a teammate: saucer pass) · long = slapshot<br>Without it: tap = poke check / call for a pass · hold = sprint</span></div></div>
+          <div class="cbox mouseonly"><div><b>AT THE NET</b><span>In front of the goal your stick is down for a tip-in by itself. Your bot teammate shoots for it</span></div></div>
           <div class="cbox mouseonly"><div class="keyset"><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><b>SKATE</b><span>WASD or the arrow keys<br>Skate into a man to hit him · <kbd class="sm">ESC</kbd> pause</span></div></div>
         </div>
       </div>
@@ -386,16 +384,16 @@
       <h2 id="dialog-title">CONTROLS</h2>
       <div id="dlg-controls" class="keys">
         <kbd>WASD / ARROWS</kbd><span>Skate. The puck sticks to your blade when it comes close: skate near a loose puck or a pass to take it</span>
-        <kbd>SPRINT</kbd><span>Without the puck, hold the left button. Uses stamina, which comes back slowly</span>
-        <kbd>BODY CHECK</kbd><span>Skate hard into an opponent. The faster you come in, the harder the hit. The puck carrier can't hit</span>
+        <kbd>SPRINT</kbd><span>Without the puck, hold the button. Uses stamina, which comes back slowly</span>
+        <kbd>BODY CHECK</kbd><span>Sprint into an opponent, or crash into him head-on. The faster, the harder the hit. The puck carrier can't hit</span>
         <kbd>MOVE MOUSE</kbd><span>Move your stick, the puck follows the blade. A quick sweep (forehand to backhand or back) is a deke that fakes defenders and the goalie</span>
-        <kbd>WITH THE PUCK</kbd><span>The shot goes where the mouse points. Left: tap = wrist shot, hold = slapshot (you glide while loading it). Right: tap = pass, hold = saucer pass</span>
-        <kbd>TEAMMATE HAS IT</kbd><span>Left: call for a pass (hold left as it arrives for a one-timer slapshot). Hold right: call for a shot and tip it in. Your bot teammate waits at the blue line for your pass</span>
+        <kbd>WITH THE PUCK</kbd><span>One button, and everything goes where the mouse points. Short tap = pass along the ice. A bit longer = shot, or a saucer pass when aimed at a teammate. Long = slapshot (you glide while loading it). The meter above you turns white, yellow, red</span>
+        <kbd>TEAMMATE HAS IT</kbd><span>Tap: call for a pass (press as it arrives for a one-timer). In front of the net your stick is down for a tip by itself. Your bot teammate waits at the blue line for your pass</span>
         <kbd>SCORING</kbd><span>A plain shot the goalie sees is nearly always saved. Dangle him with a deke, tip a shot in, one-time a cross pass or shoot through a screen in front of him</span>
-        <kbd>DEFENDING</kbd><span>Tap left = stick swing (poke check). Hold right = stick on the ice</span>
+        <kbd>DEFENDING</kbd><span>Tap = stick swing (poke check). Hold = sprint</span>
         <kbd>ESC</kbd><span>Pause</span>
         <kbd>CLICK / ENTER</kbd><span>Skip a goal replay (after the first second)</span>
-        <kbd>GAMEPAD</kbd><span>Left stick skate · right stick stick · RT = left button · RB = right button</span>
+        <kbd>GAMEPAD</kbd><span>Left stick skate · right stick stick · RT = the button</span>
       </div>
       <div id="dlg-about" class="legal" hidden>
         <p><b>GnuHL</b> <span class="ver">v0.1.0</span> – Copyright © 2026 JP Hakoluoto.</p>
@@ -425,7 +423,6 @@
   <div class="ring" id="t-sring" hidden></div><div class="knob stick" id="t-sknob" hidden></div>
   <div class="tbtn" id="t-pause">II</div>
   <div class="tbtn" id="t-a">A</div>
-  <div class="tbtn" id="t-b">B</div>
   <div id="t-hint">LEFT: SKATE · RIGHT: STICK, FLICK TO SHOOT</div>
 </div>
 <div id="turn">TURN YOUR PHONE SIDEWAYS<br>TO PLAY</div>
@@ -436,7 +433,7 @@
     <div id="nm-text">
       <p class="big">Touch controls are new and still being worked on.</p>
       <p>You can play on a phone or a tablet, but it is not the best experience yet. GnuHL plays best on a computer with a mouse and a keyboard (a gamepad works there too).</p>
-      <p>Hold your phone sideways. Left thumb skates, right thumb moves the stick: flick towards the goal to shoot, pull back first and then flick for a slapshot. Hold A to sprint.</p>
+      <p>Hold your phone sideways. Left thumb skates, right thumb moves the stick: flick towards the goal to shoot, pull back first and then flick for a slapshot. A is the button: short tap = pass, a bit longer = shot, long = slapshot; hold it without the puck to sprint.</p>
     </div>
     <button class="mini" id="nm-continue">PLAY</button>
   </div>

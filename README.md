@@ -68,22 +68,21 @@ someone else host.
 
 | | |
 |---|---|
-| **WASD / arrows** | Skate. Skate hard into an opponent to hit him: the faster, the harder. |
-| **Mouse** | Move the stick; the puck follows the blade. A quick sweep is a deke. |
-| **Left button** | With the puck: tap = wrist shot, hold = slapshot. Without it: tap = poke check (or call for a pass when a teammate has it), hold = sprint while you have stamina. |
-| **Right button** | With the puck: tap = pass, hold = saucer pass. Defending: stick on the ice. Teammate has it: hold = call for a shot (tip-in). |
+| **WASD / arrows** | Skate. Sprint into an opponent, or crash into him head-on, to hit him. |
+| **Mouse** | Move the stick and aim; the puck follows the blade. A quick sweep is a deke. |
+| **Left button** | The one button. With the puck, aimed with the mouse: short tap = pass along the ice, a bit longer = shot (a saucer pass when aimed at a teammate), long = slapshot. Without it: tap = poke check (or call for a pass), hold = sprint while you have stamina. |
 | **Enter / click** | Skip a goal replay. |
 | **Esc** | Menu. |
-| **Gamepad** | Left stick skates, right stick moves the stick, RT / RB = left / right button. |
+| **Gamepad** | Left stick skates, right stick moves the stick, RT = the button. |
 
 **Touch screens** (work in progress): hold the phone sideways. Left thumb anywhere on the left half
 skates. Right thumb on the right half moves the stick: flick towards the goal for a wrist shot, pull
-back first and then flick for a slapshot. **A** = left button (hold to sprint), **B** = right button, **II** = pause.
+back first and then flick for a slapshot. **A** = the button, **II** = pause.
 
 **Scoring.** A plain shot the goalie sees is nearly always saved. Goals come from a dangle (deke the
 goalie and shoot where he left), a tip-in, a one-timer off a cross-ice pass, or a shot through a
 screen in front of him. Your bot teammate goes to the blue line when you carry the puck in: pass it
-back, go to the net and hold the right button for the tip.
+back and go to the net: in front of it your stick is down for the tip by itself.
 
 ## Features
 
