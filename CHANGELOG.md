@@ -4,6 +4,15 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.15
+
+- **Dash instead of sprint**: stamina and the stamina meter are gone. Without the puck, a press of
+  the button is a dash: a quick burst of speed the way you skate, with the stick out for a poke
+  check. One dash a second. When a teammate has the puck, the press calls for a pass instead.
+- **A dash that runs into an opponent is a body check.** A head-on crash still is one too; other
+  bumps are not.
+- Bots dash into a carrier when they go for the hit, and now and then to a loose puck.
+
 ## 0.4.14
 
 - Fixed: the game did not run at all in 0.4.13. Rewriting the touch controls had also removed

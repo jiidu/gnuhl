@@ -68,9 +68,9 @@ someone else host.
 
 | | |
 |---|---|
-| **WASD / arrows** | Skate. Sprint into an opponent, or crash into him head-on, to hit him. |
+| **WASD / arrows** | Skate. |
 | **Mouse** | Move the stick and aim; the puck follows the blade. A quick sweep is a deke. |
-| **Left button** | The one button. With the puck, aimed with the mouse: short tap = pass along the ice, a bit longer = shot (a saucer pass when aimed at a teammate), long = slapshot. Without it: tap = poke check (or call for a pass), hold = sprint while you have stamina. |
+| **Left button** | The one button. With the puck, aimed with the mouse: short tap = pass along the ice, a bit longer = shot (a saucer pass when aimed at a teammate), long = slapshot. Without it: a dash, once a second, with the stick out; a dash into an opponent (or a head-on crash) is a body check. When a teammate has the puck it calls for a pass. |
 | **Enter / click** | Skip a goal replay. |
 | **Esc** | Menu. |
 | **Gamepad** | Left stick skates, right stick moves the stick, RT = the button. |

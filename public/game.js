@@ -687,7 +687,7 @@
       if (fd.bruise) { ctx.fillStyle = '#6c3c8c'; for (const [c, r] of [[7, 6], [7, 7], [8, 7], [9, 7]]) ctx.fillRect(fxp(c), sy0 + r, 1, 1); }
     }
     if (!back) drawStick();
-    // Sprint: short streaks behind the skates
+    // Dash: short streaks behind the skates
     if (p[19] && speed > 40) { ctx.fillStyle = '#c4d4e8'; for (let k = 0; k < 2; k++) ctx.fillRect(px - Math.round(fx * 14) - 6 + k * 8, py - 2 - k * 3, 5, 1); }
     // Speed lines while lunging into a check
     if (p[9]) { ctx.fillStyle = '#9c9ca8'; for (let k = 0; k < 3; k++) ctx.fillRect(px - Math.round(fx * 16) - 4 + k * 4, sy0 + 10 + k * 6, 6, 1); }
@@ -1272,14 +1272,7 @@
     show('menu');
   }
 
-  const stamEl = $('stamina'), stamFill = $('stamina-fill');
   function updateHud(v, dt) {
-    const meP = mySlot >= 0 && mode !== 'attract' ? v.p[mySlot] : null;
-    stamEl.hidden = !meP;
-    if (meP) {
-      const st = meP[18] ?? 1, pct = Math.round(st * 50) * 2;
-      if (cache.stam !== pct) { cache.stam = pct; stamFill.style.width = pct + '%'; stamFill.className = st < 0.25 ? 'low' : meP[19] ? 'on' : ''; }
-    }
     setText(hud.home, 'h', String(v.sc[0])); setText(hud.away, 'a', String(v.sc[1]));
     const c = Math.floor(v.c), mm = (c / 60) | 0, ss = c % 60;
     setText(hud.clock, 'c', mm + ':' + String(ss).padStart(2, '0'));
@@ -1306,7 +1299,7 @@
 
   // ---------------- Controls ----------------
   // Keyboard: skating only (and Esc). Mouse: moving it moves the stick and aims; the left button is the one
-  // button for everything. The same on a gamepad (RT) and on a touch screen (A).
+  // button for everything (with the puck: pass / shot / slapshot; without it: dash, or call for a pass). The same on a gamepad (RT) and on a touch screen (A).
   const keys = new Set(), latch = new Set();
   const mouse = { x: -1, y: -1, left: false, right: false, inside: false };
   addEventListener('keydown', e => {
@@ -1336,7 +1329,7 @@
   //   left thumb, anywhere on the left half: a thumbstick for skating
   //   right thumb, anywhere on the right half: moves the stick (and aims) the way the finger goes
   //   A: the button. With the puck: a short tap = pass, a little longer = shot, a long hold =
-  //      slapshot. Without it: tap = poke check or call for a pass, hold = sprint.
+  //      slapshot. Without it: a dash (into a man: a body check), or a call for a pass.
   //   Gestures with the right thumb, with the puck:
   //      a quick flick = a shot (a saucer pass if flicked at a teammate) in the flick's direction
   //      pull back away from the goal, then flick = a slapshot

@@ -182,15 +182,15 @@ test('one button: a short tap passes, a little longer shoots (or saucers to a te
   assert.strictEqual(press(40, false), 'slap');
 });
 
-test('a body check needs a sprint into the man or a head-on crash; a plain bump is not a hit', () => {
-  const crash = (sprint, headOn) => {
+test('a body check needs a dash into the man or a head-on crash; a plain bump is not a hit', () => {
+  const crash = (dash, headOn) => {
     const s = Sim.createState(); s.phase = 'play';
     const a = s.players[0], b = s.players[2];
     a.bot = false; b.bot = false; a.x = 75; a.z = 150; b.x = 75; b.z = 132;
     s.players[1].x = 20; s.players[1].z = 280; s.players[3].x = 130; s.players[3].z = 280; s.puck.owner = -1; s.puck.x = 140; s.puck.z = 20;
     a.vz = -54; b.vz = headOn ? 50 : 0;
     for (let f = 0; f < 40; f++) {
-      Sim.step(s, s.players.map(p => p.i === 0 ? { mx: 0, mz: -1, shoot: sprint } : p.i === 2 && headOn ? { mx: 0, mz: 1 } : Sim.EMPTY), DT);
+      Sim.step(s, s.players.map(p => p.i === 0 ? { mx: 0, mz: -1, shoot: dash } : p.i === 2 && headOn ? { mx: 0, mz: 1 } : Sim.EMPTY), DT);
       if (s.events.some(e => e.t === 'hit')) return true;
       s.events.length = 0;
     }

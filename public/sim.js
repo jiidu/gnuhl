@@ -23,7 +23,7 @@
     ACC: 112, MAXV: 54, MAXV_PUCK: 48, FRIC: 2.0, TURN: 8, STOP_BRAKE: 3.2, CROSS_BOOST: 1.3,
     STICK_MIN: 5, STICK_MAX: 12, BLADE_V: 135, SWEEP_DEKE: 12,
     PUCK_FRIC: 0.5, PUCK_BOUNCE: 0.65, PLAYER_BOUNCE: 0.35,
-    SPRINT_ACC: 1.4, SPRINT_MAX: 1.25, STAM_DRAIN: 0.42, STAM_REGEN: 0.09, STAM_MIN: 0.15,
+    DASH_V: 100, DASH_T: 0.28, DASH_CD: 1.0,
     STICK: 7, REACH: 7, PICK_R: 10, FEED_R: 15, DEFLECT_R: 9, PICK_V: 140,
     PASS_TAP: 0.15, WRIST_V: 160, SLAP_HOLD: 0.42, SLAP_MIN: 185, SLAP_MAX: 275,
     PASS_V: 125, STEAL: 1.8, SAUCER_HOLD: 0.18, SAUCER_V: 112,
@@ -42,7 +42,7 @@
     return {
       i, team, x: 0, z: 0, vx: 0, vz: 0, fx: 0, fz: team === 0 ? -1 : 1,
       stun: 0, checkCd: 0, checkT: 0, dekeCd: 0, dekeT: 0, side: 1, windup: -1, passWind: -1,
-      deflect: false, prev: {}, name: '', bot: true, holdT: -1, skate: 0, lean: 0, swingT: 0, swingCd: 0, stamina: 1, sprinting: false, helmet: true, ai: { wind: -1, passHold: 0, ownSince: -1 }, recvT: -9, recvLat: 0, aimed: false, sweep: 0, sox: 0, soz: team === 0 ? -7 : 7,
+      deflect: false, prev: {}, name: '', bot: true, holdT: -1, skate: 0, lean: 0, swingT: 0, swingCd: 0, dashT: 0, dashCd: 0, helmet: true, ai: { wind: -1, passHold: 0, ownSince: -1 }, recvT: -9, recvLat: 0, aimed: false, sweep: 0, sox: 0, soz: team === 0 ? -7 : 7,
     };
   }
 
@@ -312,8 +312,20 @@
     ev(s, { t: 'swing', p: p.i });
   }
 
+  // A dash: a short burst of speed the way the player skates (or faces, standing still), at most
+  // once every DASH_CD seconds. Running into an opponent during it is a body check.
+  function dash(s, p, inp) {
+    if (p.dashCd > 0 || p.stun > 0) return;
+    const mx = +inp.mx || 0, mz = +inp.mz || 0, ml = hyp(mx, mz);
+    const dx = ml > 0.1 ? mx / ml : p.fx, dz = ml > 0.1 ? mz / ml : p.fz;
+    p.vx = dx * K.DASH_V; p.vz = dz * K.DASH_V;
+    p.dashT = K.DASH_T; p.dashCd = K.DASH_CD;
+    p.checkT = K.DASH_T;                       // the client draws speed lines while checkT > 0
+    ev(s, { t: 'lunge', p: p.i, k: 0.5 });
+  }
+
   // Two opponents collide at closingSpeed; (nx, nz) points from A to B. The one skating in harder
-  // is the hitter, and it is a body check only with intent: he is sprinting into the man, or the
+  // is the hitter, and it is a body check only with intent: he is dashing into the man, or the
   // two crash head-on. The puck carrier never hits (he would lose the puck doing it).
   function tryBodyCheck(s, A, B, nx, nz, closingSpeed) {
     const aIn = A.vx * nx + A.vz * nz;        // A's speed towards B
@@ -322,7 +334,7 @@
     const hitter = aHits ? A : B, victim = aHits ? B : A;
     const hitterIn = aHits ? aIn : bIn;
     const headOn = aIn > 15 && bIn > 15;
-    if (!hitter.sprinting && !headOn) return false;
+    if (!(hitter.dashT > 0) && !headOn) return false;
     if (hitterIn < K.HIT_V * 0.6) return false;
     if (s.puck.owner === hitter.i || hitter.checkCd > 0 || hitter.stun > 0 || victim.stun > 0) return false;
     const power = Math.min(1, (closingSpeed - K.HIT_V) / K.HIT_SPAN);
@@ -338,10 +350,11 @@
       p.dekeT = Math.max(0, p.dekeT - dt); p.checkT = Math.max(0, p.checkT - dt);
       p.swingT = Math.max(0, (p.swingT || 0) - dt); p.swingCd = Math.max(0, (p.swingCd || 0) - dt);
       p.callPassT = Math.max(0, (p.callPassT || 0) - dt);
+      p.dashT = Math.max(0, p.dashT - dt); p.dashCd = Math.max(0, p.dashCd - dt);
       p.skate = 0; p.lean = 0;
       if (p.stun > 0) {
         p.stun -= dt; damp(p, 3, dt); p.deflect = false; p.windup = -1; p.aimed = false; p.holdT = -1; p.spinT = 0;
-        p.sprinting = false; p.stamina = Math.min(1, p.stamina + K.STAM_REGEN * dt);
+        p.dashT = 0;
       } else {
         let mx = +inp.mx || 0, mz = +inp.mz || 0;
         // Loading a slapshot: no strides, the player just glides on his momentum
@@ -353,14 +366,7 @@
         if (p.windup >= 0 && p.windup < K.SLAP_HOLD) max *= 0.85; // a loaded slapshot keeps its glide speed
         if (p.deflect) max *= 0.8;
         if (p.bot) max *= K.BOT_SPEED;
-        // Sprint: without the puck, holding the shot button skates faster while stamina lasts (bots
-        // decide for themselves). Stamina comes back slowly.
-        const wantSprint = !has && (p.bot ? !!inp.sprint : !!inp.shoot);
-        if (!wantSprint) p.exhausted = false;
-        p.sprinting = wantSprint && !p.exhausted && ml > 0.1 && p.stamina > (p.sprinting ? 0 : K.STAM_MIN);
-        if (p.sprinting && p.stamina <= K.STAM_DRAIN * dt) p.exhausted = true; // out of gas: let go to sprint again
-        if (p.sprinting) { max *= K.SPRINT_MAX; p.stamina = Math.max(0, p.stamina - K.STAM_DRAIN * dt); }
-        else p.stamina = Math.min(1, p.stamina + K.STAM_REGEN * dt);
+        if (p.dashT > 0) max = Math.max(max, K.DASH_V);   // a dash is faster than skating
         const ax = +inp.ax || 0, az = +inp.az || 0, al = hyp(ax, az);
         p.aimed = al > 0.01;
         p.aimX = ax; p.aimZ = az; p.aimLen = al;
@@ -369,7 +375,7 @@
         const sp0 = hyp(p.vx, p.vz);
         if (ml > 0.1) {
           const il = hyp(mx, mz), ix = mx / il, iz = mz / il;
-          let acc = K.ACC * (p.sprinting ? K.SPRINT_ACC : 1) * (p.bot ? K.BOT_SPEED : 1);
+          let acc = K.ACC * (p.bot ? K.BOT_SPEED : 1);
           const agile = p.bot ? K.BOT_AGILE : 1;          // bots cut sharper and stop harder
           if (sp0 > 30) {
             const vx = p.vx / sp0, vz = p.vz / sp0, dot = vx * ix + vz * iz, cross = vx * iz - vz * ix;
@@ -456,6 +462,7 @@
 
           if (p.bot) {
             if (inp.poke && !has) swing(s, p);
+            if (inp.dash && !has) dash(s, p, inp);
             p.deflect = !!inp.deflect && !has;
             p.callShot = p.deflect && teamHas; // bots in the slot ask for the shot too
           } else {
@@ -467,15 +474,16 @@
               // Teammate has the puck: tap = call for a pass
               if (teamHas && inp.shoot && !p.prev.shoot) { p.callPassT = 1.3; ev(s, { t: 'call', p: p.i, k: 'pass' }); }
             } else if (defending) {
-              // Defending: tap = stick swing (poke check). Body checks: sprint into the man.
-              if (inp.shoot && !p.prev.shoot) swing(s, p);
+              // Without the puck: a press = a dash with the stick out (a poke check). A dash that
+              // runs into an opponent is a body check.
+              if (inp.shoot && !p.prev.shoot) { swing(s, p); dash(s, p, inp); }
               p.callPassT = 0;
             }
             p.deflect = atNet; p.callShot = atNet && teamHas;
           }
           if (has) { p.callPassT = 0; p.callShot = false; }
           // How long the button has been held without the puck: pressed as a pass arrives, it loads a
-          // one-timer (but a player who has been sprinting for a while has to press again)
+          // one-timer (a long hold before it arrives does not)
           p.holdT = !has && inp.shoot ? (p.holdT >= 0 ? p.holdT + dt : 0) : -1;
         }
       }
@@ -761,7 +769,7 @@
           ev(s, { t: 'over', score: s.score.slice(), winner });
           return;
         }
-        if (s.phase === 'over') { s.score = [0, 0]; s.clock = 0; s.winner = -1; s.players.forEach(q => { q.stamina = 1; }); }
+        if (s.phase === 'over') { s.score = [0, 0]; s.clock = 0; s.winner = -1; }
         faceoff(s);
       }
       return;
@@ -797,7 +805,7 @@
     if (ai.cool > 0 && !(ai.wind >= 0) && !(ai.passHold > 0) && !(ai.dekeShot > 0) && ai.last) {
       ai.cool -= 1 / 60;
       const l = ai.last;
-      inp = { mx: l.mx, mz: l.mz, sprint: l.sprint, deflect: l.deflect, shoot: false, pass: false, deke: false };
+      inp = { mx: l.mx, mz: l.mz, deflect: l.deflect, shoot: false, pass: false, deke: false };
     } else {
       inp = botDecide(s, i);
       ai.cool = K.BOT_THINK * (0.6 + Math.random() * 0.8); ai.last = inp;
@@ -982,7 +990,8 @@
 
     ai.ownSince = -1; ai.dekeShot = 0;
     const carrier = pk.owner >= 0 ? s.players[pk.owner] : null;
-    inp.sprint = p.stamina > 0.7 && !carrier && hyp(p.x - pk.x, p.z - pk.z) > 35;   // race to a loose puck
+    const toPuck = hyp(p.x - pk.x, p.z - pk.z);
+    inp.dash = !carrier && toPuck > 18 && toPuck < 40 && Math.random() < 0.1;   // dash to a loose puck
     if (!carrier && pk.shooter === mate.i && pk.shotT < 1.0 && pk.kind !== 'pass' && pk.kind !== 'saucer' && depthOf(p) < 35) {
       inp.deflect = true; // teammate shot: stay set for the tip-in
       return inp;
@@ -999,7 +1008,6 @@
       if (!inZone(carrier) && depthOf(carrier) > 82) {
         // Breaking out: get open on the far lane, ahead of the carrier
         go(carrier.x < MID ? MID + 34 : MID - 34, carrier.z - G.dir * 35, 8);
-        inp.sprint = depthOf(p) > depthOf(carrier) - 20 && p.stamina > 0.5;
       } else if (k === 'human') {
         // Human carrier: the point is mine, so he can go to the net for the tip. When he takes it
         // below the goal line, come into the slot for the pass-out.
@@ -1024,7 +1032,7 @@
       if (meD <= mateD || mate.stun > 0 || (!mate.bot && meD < 80) || (deepInOurs && meD < 45)) {
         // Each time in, decide: take the body (skate straight through him) or stay with him, matching
         // his speed, and go for the puck with the stick
-        if (meD > 40) ai.hitIt = Math.random() < 0.3;
+        if (meD > 40) ai.hitIt = Math.random() < 0.2;
         const lead = Math.min(0.4, meD / 120);
         const gx = carrier.x + carrier.vx * lead + (MID - carrier.x) * 0.1;
         const gz = carrier.z + carrier.vz * lead + D.dir * Math.min(6, meD * 0.2);
@@ -1035,15 +1043,14 @@
           const wx = carrier.vx + (dx / dl) * 22 - p.vx, wz = carrier.vz + (dz / dl) * 22 - p.vz, wl = hyp(wx, wz);
           if (wl > 1) { const f = Math.min(1, wl / 15); inp.mx = (wx / wl) * f; inp.mz = (wz / wl) * f; }
         }
-        // Sprint to chase him down from far away, or into him to take the body
-        inp.sprint = (meD > 45 && p.stamina > 0.5) || (ai.hitIt && meD < 40 && p.stamina > 0.2);
+        // Going for the hit: dash into him from close range
+        inp.dash = ai.hitIt && meD < 22 && meD > 8;
         const cs = stickPt(carrier), ms = stickPt(p);
         if (hyp(cs.x - ms.x, cs.z - ms.z) < 11 && p.swingCd <= 0 && Math.random() < 0.45) inp.poke = true;
       } else {
         const hx = MID + (carrier.x - MID) * 0.4, hz = D.z + D.dir * 35;
         go(hx, hz, 8);
         inp.deflect = near({ x: hx, z: hz }, 12);                  // stick in the passing lane
-        inp.sprint = hyp(p.x - hx, p.z - hz) > 60 && p.stamina > 0.5; // hurry back on defence
       }
     } else {
       const meD = hyp(p.x - pk.x, p.z - pk.z), mateD = hyp(mate.x - pk.x, mate.z - pk.z);
@@ -1064,7 +1071,7 @@
       pk: [r1(pk.x), r1(pk.z), pk.owner, pk.air > 0 ? r1(Math.sin(Math.PI * (1 - pk.air / pk.airT)) * 7) : pk.owner < 0 && pk.shotH > 0 ? r1(pk.shotH * 13 * Math.min(1, Math.abs(pk.z - pk.hz0) / pk.hdist)) : 0],
       p: s.players.map(p => [r1(p.x), r1(p.z), r2(p.fx), r2(p.fz), p.stun > 0 ? 1 : 0, p.side,
         p.windup >= 0 ? r2(p.windup) : -1, p.deflect ? 1 : 0, r1(hyp(p.vx, p.vz)), p.checkT > 0 ? 1 : 0, p.dekeT > 0 ? 1 : 0,
-        r1(p.sox), r1(p.soz), p.callShot ? 2 : p.callPassT > 0 ? 1 : 0, p.skate, p.lean, -1, p.swingT > 0 ? 1 : 0, r2(p.stamina), p.sprinting ? 1 : 0, p.helmet ? 1 : 0]),
+        r1(p.sox), r1(p.soz), p.callShot ? 2 : p.callPassT > 0 ? 1 : 0, p.skate, p.lean, -1, p.swingT > 0 ? 1 : 0, 1, p.dashT > 0 ? 1 : 0, p.helmet ? 1 : 0]),
       g: s.goalies.map(g => [r1(g.x), r1(g.z), g.pose || 0]),
       n: s.players.map(p => (p.bot ? p.botName || '' : p.name)),
     };
@@ -1079,10 +1086,10 @@
   // the snapshot format change.
   const PROTOCOL = 2; // 2: a spectator is moved into a freed player slot ('slot' message)
   // Game version (semantic versioning). Kept in step with package.json by scripts/bump-version.js.
-  const VERSION = '0.4.13';
+  const VERSION = '0.4.15';
   // Rules a server may override in its config (numbers only); see server.config.example.json
   const RULE_KEYS = ['FEED_R', 'WIN_GOALS', 'GOAL_PAUSE', 'ACC', 'MAXV', 'MAXV_PUCK', 'WRIST_V', 'SLAP_MIN', 'SLAP_MAX', 'PASS_V', 'SAUCER_V',
-    'CHECK_CD', 'HIT_V', 'STUN', 'SPRINT_MAX', 'STAM_DRAIN', 'STAM_REGEN', 'GOALIE_V', 'BOT_SPEED', 'BOT_THINK', 'BOT_STEAL', 'STEAL', 'SAVE_FAR',
+    'CHECK_CD', 'HIT_V', 'STUN', 'DASH_V', 'DASH_CD', 'GOALIE_V', 'BOT_SPEED', 'BOT_THINK', 'BOT_STEAL', 'STEAL', 'SAVE_FAR',
     'SAVE_CLEAN', 'DANGLE', 'TIP', 'ONE_T', 'SCREEN'];
   function applyRules(rules) {
     const applied = {};
