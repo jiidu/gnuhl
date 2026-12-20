@@ -4,6 +4,25 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.11
+
+- **Touch controls (work in progress).** On a phone or a tablet, held sideways:
+  - left thumb anywhere on the left half: a thumbstick for skating
+  - right thumb on the right half: moves the stick the way the finger goes
+  - a quick flick towards the opponents' goal: a wrist shot in the flick's direction
+  - pull the finger back (away from the goal) to load a slapshot, then flick towards the goal
+  - **A** = left mouse button (poke check, call for a pass), **B** = right mouse button (pass,
+    hold for a saucer, stick on the ice), **II** = pause
+  The game goes full screen and sideways when it starts, where the browser allows it, and asks you
+  to turn the phone if it is upright. Menus scroll and shrink to fit a small screen, and small
+  screens get a scale that fills them.
+- The phone notice now says that mobile play is a work in progress and not the best experience
+  yet, and lets you play.
+- Bots turn sharper: they cut harder in crossovers, stop quicker and turn their body faster.
+- Bots do tricks against a defender in front of them: a spin-o-rama (a full turn on the puck,
+  out of reach of checks and sticks), a toe drag (deke and cut away) or stickhandling the puck
+  side to side while they look for a gap.
+
 ## 0.4.10
 
 - A simpler game: **no more sprint** and no stamina meter.
