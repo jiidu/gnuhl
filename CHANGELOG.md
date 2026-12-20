@@ -4,6 +4,21 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.12
+
+- **The same simple buttons for everyone**: move, left button, right button, plus Esc for pause.
+  The E and Space keys are gone, and Shift was already gone.
+- **Sprint is back, on the left button**: without the puck, hold the left button to skate
+  faster. It uses stamina, which comes back slowly; the stamina meter is back too. A tap still
+  pokes at the puck or calls for a pass. On a touch screen, hold A. On a gamepad, hold RT.
+- **Passes stick**: a teammate catches a pass that comes anywhere near him (stick or body, 15
+  instead of 10), and he gets it ahead of an opponent. A bot with its stick down in front of the
+  net catches a pass instead of tipping it at the goal, and saucer passes count as passes. An
+  opponent cuts a pass off only from the old distance. Passes to a moving bot teammate: 85 %
+  caught (78 % in 0.4.11, 55 % in 0.4.8); the rest are cut off by an opponent in the lane.
+- Bots sprint after loose pucks, on the breakout, back on defence and after a carrier who is far
+  away.
+
 ## 0.4.11
 
 - **Touch controls (work in progress).** On a phone or a tablet, held sideways:
