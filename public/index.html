@@ -188,6 +188,27 @@
   .nmwin p { margin: 14px 16px 0; font-size: 10px; line-height: 1.8; color: var(--silver); }
   .nmwin p.big { font-size: 13px; color: var(--yellow); }
   .nmwin .mini { margin-top: 18px; }
+  /* Touch screens: a skating thumbstick on the left, the stick on the right, two buttons and pause */
+  #touch { position: fixed; inset: 0; z-index: 20; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #touch .ring { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.12); pointer-events: none; }
+  #touch .knob { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); border: 2px solid rgba(0, 0, 0, 0.5); pointer-events: none; }
+  #touch .knob.stick { background: rgba(248, 216, 0, 0.45); }
+  #touch .knob.load { background: rgba(252, 60, 40, 0.6); }
+  #touch .tbtn { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #000; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; text-shadow: 2px 2px 0 #000; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35); opacity: 0.8; }
+  #touch .tbtn.on { opacity: 1; filter: brightness(1.4); }
+  #t-a { right: max(96px, calc(env(safe-area-inset-right) + 96px)); bottom: 18px; background: #c81818; }
+  #t-b { right: max(18px, calc(env(safe-area-inset-right) + 18px)); bottom: 62px; background: #2048c8; }
+  #t-pause { left: max(12px, env(safe-area-inset-left)); top: 10px; width: 44px; height: 44px; font-size: 11px; background: #101828; border-radius: 6px; }
+  #t-hint { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 8px; color: rgba(255, 255, 255, 0.75); text-shadow: 1px 1px 0 #000; white-space: nowrap; pointer-events: none; }
+  /* Phones in portrait: the rink needs the width */
+  #turn { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px; background: #02040f; color: var(--yellow); font-size: 12px; line-height: 2; }
+  @media (orientation: portrait) { body.touch #turn { display: flex; } }
+  /* Small screens: menus scroll and shrink to fit */
+  body.touch .screen { overflow: auto; align-items: safe center; }
+  @media (max-height: 520px) { body.touch .screen > * { zoom: 0.78; } }
+  @media (max-height: 380px) { body.touch .screen > * { zoom: 0.62; } }
+  .touchonly { display: none; }
+  body.touch .touchonly { display: flex; } body.touch .mouseonly { display: none; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -319,13 +340,17 @@
       <div class="win ctrlwin">
         <h2>CONTROLS</h2>
         <div class="ctrls">
-          <div class="cbox"><div class="mouse"><i class="lb"></i><i class="rb"></i></div><div><b>MOVE THE MOUSE</b><span>Stick and aim. The puck follows your blade. Quick sweep = deke</span></div></div>
-          <div class="cbox"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>LEFT BUTTON</b><span>Tap: wrist shot · Hold: slapshot<br>Defending: stick swing (poke check)<br>Teammate has it: call for a pass</span></div></div>
-          <div class="cbox"><div class="mouse"><i class="lb"></i><i class="rb on"></i></div><div><b>RIGHT BUTTON <kbd class="sm">E</kbd> <kbd class="sm">SPACE</kbd></b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
-          <div class="cbox"><div class="keyset"><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><b>SKATE</b><span>WASD or the arrow keys<br>Skate into a man to hit him · <kbd class="sm">ESC</kbd> pause</span></div></div>
+          <div class="cbox touchonly"><div><b>LEFT THUMB</b><span>Touch anywhere on the left half and drag: skate.<br>Skate into a man to hit him</span></div></div>
+          <div class="cbox touchonly"><div><b>RIGHT THUMB</b><span>Drag on the right half: move the stick.<br>Flick towards the goal: wrist shot.<br>Pull back, then flick: slapshot</span></div></div>
+          <div class="cbox touchonly"><div><b>A</b><span>Defending: poke check<br>Teammate has it: call for a pass</span></div></div>
+          <div class="cbox touchonly"><div><b>B</b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
+          <div class="cbox mouseonly"><div class="mouse"><i class="lb"></i><i class="rb"></i></div><div><b>MOVE THE MOUSE</b><span>Stick and aim. The puck follows your blade. Quick sweep = deke</span></div></div>
+          <div class="cbox mouseonly"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>LEFT BUTTON</b><span>Tap: wrist shot · Hold: slapshot<br>Defending: stick swing (poke check)<br>Teammate has it: call for a pass</span></div></div>
+          <div class="cbox mouseonly"><div class="mouse"><i class="lb"></i><i class="rb on"></i></div><div><b>RIGHT BUTTON <kbd class="sm">E</kbd> <kbd class="sm">SPACE</kbd></b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
+          <div class="cbox mouseonly"><div class="keyset"><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><b>SKATE</b><span>WASD or the arrow keys<br>Skate into a man to hit him · <kbd class="sm">ESC</kbd> pause</span></div></div>
         </div>
       </div>
-      <div class="introskip">CLICK OR PRESS ENTER TO START</div>
+      <div class="introskip"><span class="mouseonly">CLICK OR PRESS ENTER TO START</span><span class="touchonly">TAP TO START</span></div>
     </div>
   </div>
 
@@ -388,16 +413,26 @@
     <button id="btn-online">PLAY ONLINE</button>
   </div>
 </div>
-<!-- Shown on phones and tablets: there are no touch controls yet -->
+<!-- Touch controls, shown in play on touch screens -->
+<div id="touch" hidden>
+  <div class="ring" id="t-ring" hidden></div><div class="knob" id="t-knob" hidden></div>
+  <div class="ring" id="t-sring" hidden></div><div class="knob stick" id="t-sknob" hidden></div>
+  <div class="tbtn" id="t-pause">II</div>
+  <div class="tbtn" id="t-a">A</div>
+  <div class="tbtn" id="t-b">B</div>
+  <div id="t-hint">LEFT: SKATE · RIGHT: STICK, FLICK TO SHOOT</div>
+</div>
+<div id="turn">TURN YOUR PHONE SIDEWAYS<br>TO PLAY</div>
+<!-- Shown on phones and tablets: touch play is still a work in progress -->
 <div id="nomobile" role="alertdialog" aria-labelledby="nm-title" aria-describedby="nm-text" hidden>
   <div class="win nmwin">
-    <h2 id="nm-title">NO PHONE SUPPORT YET</h2>
+    <h2 id="nm-title">MOBILE: WORK IN PROGRESS</h2>
     <div id="nm-text">
-      <p class="big">GnuHL is made for a computer with a mouse and a keyboard.</p>
-      <p>Phones and tablets are not supported yet: there are no touch controls, so the game cannot be played on a touch screen.</p>
-      <p>Open this page on a computer to play. A gamepad works there too.</p>
+      <p class="big">Touch controls are new and still being worked on.</p>
+      <p>You can play on a phone or a tablet, but it is not the best experience yet. GnuHL plays best on a computer with a mouse and a keyboard (a gamepad works there too).</p>
+      <p>Hold your phone sideways. Left thumb skates, right thumb moves the stick: flick towards the goal to shoot, pull back first and then flick for a slapshot.</p>
     </div>
-    <button class="mini" id="nm-continue">CONTINUE ANYWAY</button>
+    <button class="mini" id="nm-continue">PLAY</button>
   </div>
 </div>
 <script>
@@ -405,6 +440,7 @@
   (function () {
     var touchOnly = window.matchMedia && !matchMedia('(any-pointer: fine)').matches && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
     if (!touchOnly) return;
+    document.body.classList.add('touch');
     var box = document.getElementById('nomobile');
     box.hidden = false;
     document.getElementById('nm-continue').addEventListener('click', function () { box.hidden = true; });

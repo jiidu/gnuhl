@@ -5,8 +5,9 @@
 <h2 align="center"><a href="https://jiidu.github.io/gnuhl/">▶ Play now: jiidu.github.io/gnuhl</a></h2>
 
 > [!IMPORTANT]
-> **GnuHL is made for a computer with a keyboard and a mouse.** Phones and tablets are not
-> supported: there are no touch controls. A gamepad works on a computer as well.
+> **GnuHL plays best on a computer with a keyboard and a mouse** (a gamepad works too).
+> Touch controls for phones and tablets are a work in progress: you can play, but it is not the
+> best experience yet.
 
 **Open source hockey.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
 First to three goals wins. The game is about the feel: beautiful goals, dekes, saucer passes, tip-ins,
@@ -74,6 +75,10 @@ someone else host.
 | **Enter / click** | Skip a goal replay. |
 | **Esc** | Menu. |
 | **Gamepad** | Left stick skates, right stick moves the stick, RT / RB = left / right button. |
+
+**Touch screens** (work in progress): hold the phone sideways. Left thumb anywhere on the left half
+skates. Right thumb on the right half moves the stick: flick towards the goal for a wrist shot, pull
+back first and then flick for a slapshot. **A** = left button, **B** = right button, **II** = pause.
 
 **Scoring.** A plain shot the goalie sees is nearly always saved. Goals come from a dangle (deke the
 goalie and shoot where he left), a tip-in, a one-timer off a cross-ice pass, or a shot through a
@@ -170,7 +175,7 @@ the server's name, version and player counts as JSON.
   cannot join them.
 - No offsides, penalties or fights yet.
 - No matchmaking yet.
-- No touch controls, so no mobile play.
+- Touch controls are new and still a work in progress.
 
 ## License
 

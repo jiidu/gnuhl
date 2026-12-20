@@ -29,7 +29,7 @@
     CHECK_CD: 1.0, HIT_V: 44, HIT_SPAN: 45, STUN: 1.1,
     DEKE_T: 0.35, DEKE_CD: 0.55,
     WIN_GOALS: 3, GOAL_PAUSE: 8, GOALIE_V: 44, DEFLECT_MIN: 75,
-    BOT_SPEED: 1.0, BOT_THINK: 0.18, BOT_STEAL: 0.4, SAVE_EASY: 120, SAVE_FAR: 0.42,
+    BOT_SPEED: 1.0, BOT_AGILE: 1.45, SPIN_T: 0.42, BOT_THINK: 0.18, BOT_STEAL: 0.4, SAVE_EASY: 120, SAVE_FAR: 0.42,
     // Scoring: a clean shot the goalie sees is nearly always saved. Goals come from a dangle (the goalie
     // faked), a tip-in, a one-timer off a lateral pass or a screen in front of him.
     SAVE_CLEAN: 0.95, DANGLE: 0.5, TIP: 0.48, ONE_T: 0.5, SCREEN: 0.32, ONE_T_WIN: 0.35,
@@ -74,7 +74,7 @@
     s.players.forEach((p, i) => {
       p.helmet = true; // helmets go back on at every stoppage
       p.x = pos[i][0]; p.z = pos[i][1]; p.vx = p.vz = 0;
-      p.fx = 0; p.fz = p.team === 0 ? -1 : 1; p.stun = 0; p.windup = -1; p.checkT = 0; p.deflect = false;
+      p.fx = 0; p.fz = p.team === 0 ? -1 : 1; p.stun = 0; p.windup = -1; p.checkT = 0; p.deflect = false; p.spinT = 0;
       p.ai.wind = -1;
     });
     s.goalies[0].x = MID; s.goalies[0].z = GOALS[0].z + 4; s.goalies[1].x = MID; s.goalies[1].z = GOALS[1].z - 4;
@@ -283,7 +283,7 @@
       p.callPassT = Math.max(0, (p.callPassT || 0) - dt);
       p.skate = 0; p.lean = 0;
       if (p.stun > 0) {
-        p.stun -= dt; damp(p, 3, dt); p.deflect = false; p.windup = -1; p.aimed = false; p.holdT = -1;
+        p.stun -= dt; damp(p, 3, dt); p.deflect = false; p.windup = -1; p.aimed = false; p.holdT = -1; p.spinT = 0;
       } else {
         let mx = +inp.mx || 0, mz = +inp.mz || 0;
         // Loading a slapshot: no strides, the player just glides on his momentum
@@ -304,10 +304,15 @@
         if (ml > 0.1) {
           const il = hyp(mx, mz), ix = mx / il, iz = mz / il;
           let acc = K.ACC * (p.bot ? K.BOT_SPEED : 1);
+          const agile = p.bot ? K.BOT_AGILE : 1;          // bots cut sharper and stop harder
           if (sp0 > 30) {
             const vx = p.vx / sp0, vz = p.vz / sp0, dot = vx * ix + vz * iz, cross = vx * iz - vz * ix;
-            if (sp0 > 40 && dot < -0.45) { p.skate = 4; damp(p, K.STOP_BRAKE, dt); acc *= 0.4; }
-            else if (Math.abs(cross) > 0.45) { p.skate = 2; p.lean = ix > 0.2 ? 1 : ix < -0.2 ? -1 : (cross > 0 ? 1 : -1); acc *= K.CROSS_BOOST; }
+            if (sp0 > 40 && dot < -0.45) { p.skate = 4; damp(p, K.STOP_BRAKE * agile, dt); acc *= 0.4 * agile; }
+            else if (Math.abs(cross) > 0.45) {
+              p.skate = 2; p.lean = ix > 0.2 ? 1 : ix < -0.2 ? -1 : (cross > 0 ? 1 : -1); acc *= K.CROSS_BOOST * agile;
+              // A tight turn: the edges bite and swing the speed round instead of only adding to it
+              if (agile > 1) { const k = Math.min(1, (agile - 1) * 3 * dt), nv = sp0; p.vx += (ix * nv - p.vx) * k; p.vz += (iz * nv - p.vz) * k; }
+            }
             else p.skate = 1;
           } else p.skate = 1;
           p.vx += mx * acc * dt; p.vz += mz * acc * dt;
@@ -325,11 +330,19 @@
           const ol = hyp(p.sox, p.soz) || 1; p.fx = p.sox / ol; p.fz = p.soz / ol;
         } else {
           if (ml > 0.1) {
-            const dl = hyp(mx, mz), k = Math.min(1, K.TURN * dt);
+            const dl = hyp(mx, mz), k = Math.min(1, K.TURN * (p.bot ? K.BOT_AGILE : 1) * dt);
             p.fx += (mx / dl - p.fx) * k; p.fz += (mz / dl - p.fz) * k;
             const fl = hyp(p.fx, p.fz) || 1; p.fx /= fl; p.fz /= fl;
           }
           p.sox = p.fx * K.STICK - p.fz * p.side * 3; p.soz = p.fz * K.STICK + p.fx * p.side * 3;
+        }
+        // Spin-o-rama: the player turns a full circle on the puck, protecting it with his body
+        if (p.spinT > 0) {
+          p.spinT = Math.max(0, p.spinT - dt);
+          const a = (1 - p.spinT / K.SPIN_T) * Math.PI * 2 * p.spinDir, c = Math.cos(a), sn = Math.sin(a);
+          p.fx = p.spinFx * c - p.spinFz * sn; p.fz = p.spinFx * sn + p.spinFz * c;
+          if (p.spinT <= 0) { p.fx = p.spinFx; p.fz = p.spinFz; }
+          p.sox = p.fx * K.STICK; p.soz = p.fz * K.STICK;
         }
         // A fast stick sweep while carrying the puck = deke
         p.sweep = p.sweep * Math.exp(-6 * dt) + moved;
@@ -347,7 +360,13 @@
           const calling = !p.bot && (teamHas || teamShot);
           const defending = !has && !calling;
 
-          if (inp.deke && !p.prev.deke && p.dekeCd <= 0 && has) {
+          if (inp.spin && has && p.dekeCd <= 0 && !(p.spinT > 0)) {
+            // Spin away from the defender: a full turn, sliding sideways, out of reach of checks and sticks
+            p.spinT = K.SPIN_T; p.dekeT = K.SPIN_T; p.dekeCd = 1.4; p.spinFx = p.fx; p.spinFz = p.fz;
+            const sd = inp.spin > 0 ? 1 : -1; p.spinDir = sd;
+            p.vx += -p.fz * sd * 38; p.vz += p.fx * sd * 38;
+            ev(s, { t: 'spin', p: p.i });
+          } else if (inp.deke && !p.prev.deke && p.dekeCd <= 0 && has) {
             p.side *= -1; p.dekeT = K.DEKE_T; p.dekeCd = K.DEKE_CD;
             p.vx += p.fx * 30; p.vz += p.fz * 30;
             p.bladeVX = -p.side; fake(s, p);
@@ -697,13 +716,22 @@
       const dx = ai.fakeX - me.x, dz = ai.fakeZ - me.z, d = hyp(dx, dz) || 1;
       return { mx: dx / d, mz: dz / d, deflect: false, shoot: false, pass: false, deke: false };
     }
+    let inp;
     if (ai.cool > 0 && !(ai.wind >= 0) && !(ai.passHold > 0) && !(ai.dekeShot > 0) && ai.last) {
       ai.cool -= 1 / 60;
       const l = ai.last;
-      return { mx: l.mx, mz: l.mz, deflect: l.deflect, shoot: false, pass: false, deke: false };
+      inp = { mx: l.mx, mz: l.mz, deflect: l.deflect, shoot: false, pass: false, deke: false };
+    } else {
+      inp = botDecide(s, i);
+      ai.cool = K.BOT_THINK * (0.6 + Math.random() * 0.8); ai.last = inp;
     }
-    const inp = botDecide(s, i);
-    ai.cool = K.BOT_THINK * (0.6 + Math.random() * 0.8); ai.last = inp;
+    // Stickhandling: the blade works the puck side to side in front of him (only for show and to
+    // keep it away from sticks; a deke is a decision of its own)
+    if (mine && ai.handle > 0 && !(ai.wind >= 0) && !(me.spinT > 0)) {
+      ai.handle -= 1 / 60; ai.hp = (ai.hp || 0) + 1 / 60;
+      const l = Math.sin(ai.hp * 12) * 5, bx = ai.hfx, bz = ai.hfz;
+      inp.ax = bx * 7 - bz * l; inp.az = bz * 7 + bx * l;
+    } else if (!mine) ai.handle = 0;
     return inp;
   }
   // Is the line from the bot's puck to (tx, tz) free of opposing skaters?
@@ -820,6 +848,17 @@
       const k = tp ? tp.k : '';
       const side = tp ? tp.side : (p.x < MID ? -1 : 1);
       const pressed = blocker && hyp(blocker.x - p.x, blocker.z - p.z) < 14;
+      // Tricks against a defender in front: a spin-o-rama, a toe drag (deke and cut away) or some
+      // stickhandling while looking for the gap
+      if (blocker && hyp(blocker.x - p.x, blocker.z - p.z) < 20 && p.dekeCd <= 0 && s.t > (ai.trickAt || 0) && !(pressed && mateLane && Math.random() < 0.4)) {
+        ai.trickAt = s.t + 1.2 + Math.random() * 1.5;
+        const px = -p.fz, pz = p.fx, away = (blocker.x - p.x) * px + (blocker.z - p.z) * pz > 0 ? -1 : 1;
+        const r = Math.random();
+        go(p.x + px * away * 20 + p.fx * 10, p.z + pz * away * 20 + p.fz * 10, 1);
+        if (r < 0.2) { inp.spin = away; return inp; }
+        if (r < 0.5) { inp.deke = true; return inp; }
+        if (!(ai.handle > 0)) { ai.handle = 0.6 + Math.random() * 0.5; ai.hfx = p.fx; ai.hfz = p.fz; }
+      } else if (!blocker && front < 60 && front > 20 && !(ai.handle > 0) && Math.random() < 0.15) { ai.handle = 0.5; ai.hfx = p.fx; ai.hfz = p.fz; }
       if (inZone(p) && tp && tp.a === i && tp.passes === 0) {
         // The carrier's half of the set play. Pressed hard, any open pass to the partner will do.
         if (pressed && k !== 'dangle' && mate.stun <= 0) { if (mateLane) return passTo(false); if (depthOf(mate) < front + 30 && Math.random() < 0.4) return passTo(true); }
@@ -958,7 +997,7 @@
   // the snapshot format change.
   const PROTOCOL = 2; // 2: a spectator is moved into a freed player slot ('slot' message)
   // Game version (semantic versioning). Kept in step with package.json by scripts/bump-version.js.
-  const VERSION = '0.4.10';
+  const VERSION = '0.4.11';
   // Rules a server may override in its config (numbers only); see server.config.example.json
   const RULE_KEYS = ['WIN_GOALS', 'GOAL_PAUSE', 'ACC', 'MAXV', 'MAXV_PUCK', 'WRIST_V', 'SLAP_MIN', 'SLAP_MAX', 'PASS_V', 'SAUCER_V',
     'CHECK_CD', 'HIT_V', 'STUN', 'GOALIE_V', 'BOT_SPEED', 'BOT_THINK', 'BOT_STEAL', 'STEAL', 'SAVE_FAR',
