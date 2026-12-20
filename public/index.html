@@ -37,11 +37,6 @@
   #score .row2 { border-top: calc(var(--s) * 1px) solid #2a3450; }
   #score .t { grid-column: 1 / 3; background: #000; color: var(--yellow); justify-content: center; border-top: calc(var(--s) * 1px) solid var(--steel); }
   #score .l { color: var(--silver); font-size: calc(var(--s) * 2.4px); border-top: calc(var(--s) * 1px) solid var(--steel); background: var(--red); }
-  #stamina { left: calc(var(--s) * 6px); bottom: calc(var(--s) * 42px); display: flex; align-items: center; gap: calc(var(--s) * 2.5px); padding: calc(var(--s) * 2.5px) calc(var(--s) * 3px); font-size: calc(var(--s) * 2.4px); color: var(--silver); }
-  #stamina .track { width: calc(var(--s) * 34px); height: calc(var(--s) * 3px); background: #000; border: calc(var(--s) * 0.7px) solid var(--steel); }
-  #stamina-fill { height: 100%; width: 100%; background: linear-gradient(var(--yellow), #c8a800); }
-  #stamina-fill.on { background: linear-gradient(#fff, var(--yellow)); }
-  #stamina-fill.low { background: linear-gradient(#ff5050, var(--red)); }
   #net { left: calc(var(--s) * 6px); top: calc(var(--s) * 6px); padding: calc(var(--s) * 3px) calc(var(--s) * 4px); font-size: calc(var(--s) * 2.6px); color: var(--silver); }
   #banner { right: calc(var(--s) * 6px); top: calc(var(--s) * 6px); padding: 0 0 calc(var(--s) * 4px); display: flex; flex-direction: column; gap: calc(var(--s) * 3px); font-size: calc(var(--s) * 3px); min-width: calc(var(--s) * 96px); background: linear-gradient(var(--navy2), var(--navy)); }
   #banner b { font-weight: 400; font-size: calc(var(--s) * 5px); color: #fff; background: var(--red); padding: calc(var(--s) * 3px) calc(var(--s) * 5px); margin: calc(var(--s) * 2px) calc(var(--s) * 2px) 0; text-align: center; text-shadow: calc(var(--s) * 0.7px) calc(var(--s) * 0.7px) 0 #000; }
@@ -53,7 +48,7 @@
   .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   #menu { background: radial-gradient(ellipse at 50% 40%, rgba(20, 36, 108, 0.55), rgba(2, 4, 20, 0.88) 70%); }
   #teams, #pause, #dialog, #stats { background: rgba(2, 4, 20, 0.78); }
-  body.on-stats #score, body.on-stats #net, body.on-stats #stamina, body.on-stats #banner, body.on-stats #toast { display: none; }
+  body.on-stats #score, body.on-stats #net, body.on-stats #banner, body.on-stats #toast { display: none; }
   .title { display: flex; flex-direction: column; align-items: center; gap: 22px; width: min(94%, 720px); }
   .logo { position: relative; text-align: center; padding: 26px 0 10px; width: 100%; }
   .logo .bar::before { content: ''; position: absolute; left: 4%; right: 4%; top: 50%; height: 34px; transform: translateY(-62%) skewX(-20deg); background: linear-gradient(#f26b1d 0 33%, #f4f8fb 33% 45%, #12305a 45% 100%); box-shadow: 0 0 0 3px #000; }
@@ -179,7 +174,7 @@
   body.playing #game { cursor: none; }
   #replay { position: absolute; inset: 0; }
   /* During a replay the screen is just the replay: no half-hidden scoreboard or panels under the black bars */
-  body.replaying #score, body.replaying #net, body.replaying #stamina, body.replaying #banner, body.replaying #toast { display: none; }
+  body.replaying #score, body.replaying #net, body.replaying #banner, body.replaying #toast { display: none; }
   #replay .bar { position: absolute; left: 0; right: 0; height: calc(var(--s) * 14px); background: #000; display: flex; align-items: center; padding: 0 calc(var(--s) * 6px); font-size: calc(var(--s) * 3.4px); }
   #replay .top { top: 0; color: #fc3c3c; } #replay .bot { bottom: 0; justify-content: flex-end; color: var(--silver); font-size: calc(var(--s) * 2.6px); }
   #replay .top span { animation: blink 1s steps(2, start) infinite; }
@@ -205,7 +200,6 @@
     <div class="t" id="clock">0:00</div><div class="l">FIRST TO 3</div>
   </div>
   <div id="net" class="panel" hidden></div>
-  <div id="stamina" class="panel" hidden><span>STAMINA</span><div class="track"><div id="stamina-fill"></div></div></div>
   <div id="banner" class="panel" hidden></div>
   <div id="toast" hidden></div>
   <div class="countdown" id="countdown" aria-live="assertive"></div>
@@ -326,9 +320,9 @@
         <h2>CONTROLS</h2>
         <div class="ctrls">
           <div class="cbox"><div class="mouse"><i class="lb"></i><i class="rb"></i></div><div><b>MOVE THE MOUSE</b><span>Stick and aim. The puck follows your blade. Quick sweep = deke</span></div></div>
-          <div class="cbox"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>LEFT BUTTON</b><span>Tap: wrist shot · Hold: slapshot<br>Defending, hold: body check<br>Teammate has it: call for a pass</span></div></div>
-          <div class="cbox"><div class="mouse"><i class="lb"></i><i class="rb on"></i></div><div><b>RIGHT BUTTON <kbd class="sm">E</kbd></b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
-          <div class="cbox"><div class="keyset"><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><b>SKATE</b><span>WASD or the arrow keys<br><kbd class="sm">SPACE</kbd> sprint · <kbd class="sm">ESC</kbd> pause</span></div></div>
+          <div class="cbox"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>LEFT BUTTON</b><span>Tap: wrist shot · Hold: slapshot<br>Defending: stick swing (poke check)<br>Teammate has it: call for a pass</span></div></div>
+          <div class="cbox"><div class="mouse"><i class="lb"></i><i class="rb on"></i></div><div><b>RIGHT BUTTON <kbd class="sm">E</kbd> <kbd class="sm">SPACE</kbd></b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
+          <div class="cbox"><div class="keyset"><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><b>SKATE</b><span>WASD or the arrow keys<br>Skate into a man to hit him · <kbd class="sm">ESC</kbd> pause</span></div></div>
         </div>
       </div>
       <div class="introskip">CLICK OR PRESS ENTER TO START</div>
@@ -360,17 +354,17 @@
     <div class="win dialogwin">
       <h2 id="dialog-title">CONTROLS</h2>
       <div id="dlg-controls" class="keys">
-        <kbd>WASD / ARROWS</kbd><span>Skate. Skate over a loose puck to pick it up</span>
-        <kbd>SPACE</kbd><span>Sprint. Uses stamina, which comes back slowly</span>
+        <kbd>WASD / ARROWS</kbd><span>Skate. The puck sticks to your blade when it comes close: skate near a loose puck or a pass to take it</span>
+        <kbd>BODY CHECK</kbd><span>Skate hard into an opponent. The faster you come in, the harder the hit. The puck carrier can't hit</span>
         <kbd>MOVE MOUSE</kbd><span>Move your stick, the puck follows the blade. A quick sweep (forehand to backhand or back) is a deke that fakes defenders and the goalie</span>
         <kbd>WITH THE PUCK</kbd><span>The shot goes where the mouse points. Left: tap = wrist shot, hold = slapshot (you glide while loading it). Right: tap = pass, hold = saucer pass</span>
         <kbd>TEAMMATE HAS IT</kbd><span>Left: call for a pass (hold left as it arrives for a one-timer slapshot). Hold right: call for a shot and tip it in. Your bot teammate waits at the blue line for your pass</span>
         <kbd>SCORING</kbd><span>A plain shot the goalie sees is nearly always saved. Dangle him with a deke, tip a shot in, one-time a cross pass or shoot through a screen in front of him</span>
-        <kbd>DEFENDING</kbd><span>Hold left to charge a body check, release to hit. Tap left = stick swing. Hold right = stick on the ice</span>
+        <kbd>DEFENDING</kbd><span>Left = stick swing (poke check). Hold right = stick on the ice</span>
         <kbd>ESC</kbd><span>Pause</span>
-        <kbd>E</kbd><span>Does the same as the right mouse button</span>
+        <kbd>E / SPACE</kbd><span>Does the same as the right mouse button</span>
         <kbd>CLICK / ENTER</kbd><span>Skip a goal replay (after the first second)</span>
-        <kbd>GAMEPAD</kbd><span>Left stick skate · LB sprint · right stick stick · RT = left button · RB = right button</span>
+        <kbd>GAMEPAD</kbd><span>Left stick skate · right stick stick · RT = left button · RB = right button</span>
       </div>
       <div id="dlg-about" class="legal" hidden>
         <p><b>GnuHL</b> <span class="ver">v0.1.0</span> – Copyright © 2026 JP Hakoluoto.</p>

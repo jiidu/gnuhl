@@ -4,6 +4,20 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.10
+
+- A simpler game: **no more sprint** and no stamina meter.
+- **Body checks happen by skating into a man.** There is no check button any more: skate hard into
+  an opponent, and the faster you come in, the harder the hit. The puck carrier can't hit. On
+  defence, the left button is a stick swing (poke check).
+- **The puck sticks to the blade from further away**: a slow loose puck or a teammate's pass is
+  taken about half a metre further out than before (10 instead of 7). Passes and set plays connect
+  much more easily. Hard shots are still blocked only from the old distance.
+- E and Space both do the same as the right mouse button. The game uses no Shift key, so Firefox's
+  Shift + right click menu can't open.
+- Bots decide each time they come in: take the body, or stay with the carrier at his speed and go
+  for the puck with the stick.
+
 ## 0.4.9
 
 - Firefox no longer opens its right-click menu in the middle of play. Firefox always opens it for

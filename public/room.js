@@ -15,7 +15,7 @@
   'use strict';
 
   const SLOT_ORDER = [0, 2, 1, 3]; // fill the teams evenly: home, away, home, away
-  const BUTTONS = ['shoot', 'pass', 'check', 'deke'];
+  const BUTTONS = ['shoot', 'pass', 'deke'];
 
   const COUNTDOWN = 2.4; // 3-2-1 at every faceoff, 0.8 s a beat, then PUCK OFF
   const BREAK = 10;      // after a game: the celebration (6.5 s), then this break with the stats before the next game
@@ -77,7 +77,7 @@
     r.inputs[client.slot] = {
       mx: Math.max(-1, Math.min(1, +i.mx || 0)), mz: Math.max(-1, Math.min(1, +i.mz || 0)),
       ax: Math.max(-200, Math.min(200, +i.ax || 0)), az: Math.max(-400, Math.min(400, +i.az || 0)),
-      sprint: !!i.sprint, shoot: !!i.shoot, pass: !!i.pass, check: !!i.check, deke: !!i.deke, deflect: !!i.deflect,
+      shoot: !!i.shoot, pass: !!i.pass, deke: !!i.deke, deflect: !!i.deflect,
     };
     for (const b of BUTTONS) if (i[b]) r.press[client.slot][b] = true;
   }

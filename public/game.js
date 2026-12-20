@@ -685,8 +685,6 @@
       if (fd.bruise) { ctx.fillStyle = '#6c3c8c'; for (const [c, r] of [[7, 6], [7, 7], [8, 7], [9, 7]]) ctx.fillRect(fxp(c), sy0 + r, 1, 1); }
     }
     if (!back) drawStick();
-    // Sprint: short streaks behind the skates
-    if (p[19] && speed > 40) { ctx.fillStyle = '#c4d4e8'; for (let k = 0; k < 2; k++) ctx.fillRect(px - Math.round(fx * 14) - 6 + k * 8, py - 2 - k * 3, 5, 1); }
     // Speed lines while lunging into a check
     if (p[9]) { ctx.fillStyle = '#9c9ca8'; for (let k = 0; k < 3; k++) ctx.fillRect(px - Math.round(fx * 16) - 4 + k * 4, sy0 + 10 + k * 6, 6, 1); }
     // Meters: shot power, check charge
@@ -1268,14 +1266,7 @@
     show('menu');
   }
 
-  const stamEl = $('stamina'), stamFill = $('stamina-fill');
   function updateHud(v, dt) {
-    const meP = mySlot >= 0 && mode !== 'attract' ? v.p[mySlot] : null;
-    stamEl.hidden = !meP;
-    if (meP) {
-      const st = meP[18] ?? 1, pct = Math.round(st * 50) * 2;
-      if (cache.stam !== pct) { cache.stam = pct; stamFill.style.width = pct + '%'; stamFill.className = st < 0.25 ? 'low' : meP[19] ? 'on' : ''; }
-    }
     setText(hud.home, 'h', String(v.sc[0])); setText(hud.away, 'a', String(v.sc[1]));
     const c = Math.floor(v.c), mm = (c / 60) | 0, ss = c % 60;
     setText(hud.clock, 'c', mm + ':' + String(ss).padStart(2, '0'));
@@ -1301,14 +1292,14 @@
   }
 
   // ---------------- Controls ----------------
-  // Keyboard: skating only. Mouse: stick (move), shoot/tip-in (left), pass/check (right).
+  // Keyboard: skating, E / Space = right button. Mouse: stick (move), shoot/tip-in/poke (left), pass/stick down (right).
   const keys = new Set(), latch = new Set();
   const mouse = { x: -1, y: -1, left: false, right: false, inside: false };
   addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Enter') e.target.dispatchEvent(new Event('submit-enter')); return; }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Escape') { toggleMenu(); return; }
-    if (e.code === 'KeyE' && !keys.has('KeyE') && screen === '') { latch.add('pass'); latch.add('check'); }
+    if ((e.code === 'KeyE' || e.code === 'Space') && !keys.has(e.code) && screen === '') latch.add('pass');
     keys.add(e.code);
   });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -1319,13 +1310,13 @@
   cv.addEventListener('pointerdown', e => {
     toCanvas(e); unlockAudio();
     if (e.button === 0) { mouse.left = true; latch.add('shoot'); }
-    if (e.button === 2) { mouse.right = true; latch.add('pass'); latch.add('check'); }
+    if (e.button === 2) { mouse.right = true; latch.add('pass'); }
     try { cv.setPointerCapture(e.pointerId); } catch (_) { }
     e.preventDefault();
   });
   cv.addEventListener('pointerup', e => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
   // (the browser's right-click menu is blocked by a small script at the top of index.html. Firefox
-  // still opens it for Shift + right click whatever a page does, so sprint is on Space, not Shift.)
+  // still opens it for Shift + right click whatever a page does, so the game has no Shift key.)
 
   // Mouse position in rink coordinates (inverse projection)
   function mouseWorld() {
@@ -1338,7 +1329,7 @@
     const inp = {
       mx: (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0),
       mz: (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0),
-      ax: 0, az: 0, sprint: k('Space'), shoot: mouse.left, pass: mouse.right || k('KeyE'), check: mouse.right || k('KeyE'), deke: false, deflect: mouse.left,
+      ax: 0, az: 0, shoot: mouse.left, pass: mouse.right || k('KeyE') || k('Space'), deke: false, deflect: mouse.left,
     };
     const me = lastView && mySlot >= 0 ? lastView.p[mySlot] : null;
     const mw = mouseWorld();
@@ -1352,8 +1343,7 @@
       const b = i => gp.buttons[i] && gp.buttons[i].pressed;
       if (b(14)) inp.mx = -1; if (b(15)) inp.mx = 1; if (b(12)) inp.mz = -1; if (b(13)) inp.mz = 1;
       if (b(7) || b(2)) { inp.shoot = true; inp.deflect = true; }
-      if (b(4) || b(10)) inp.sprint = true;
-      if (b(5) || b(0)) { inp.pass = true; inp.check = true; }
+      if (b(5) || b(0)) inp.pass = true;
       if (b(9) && !padStart) toggleMenu(); padStart = b(9);
     }
     return inp;
