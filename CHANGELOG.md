@@ -4,6 +4,39 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.11
+
+- **Touch controls (work in progress).** On a phone or a tablet, held sideways:
+  - left thumb anywhere on the left half: a thumbstick for skating
+  - right thumb on the right half: moves the stick the way the finger goes
+  - a quick flick towards the opponents' goal: a wrist shot in the flick's direction
+  - pull the finger back (away from the goal) to load a slapshot, then flick towards the goal
+  - **A** = left mouse button (poke check, call for a pass), **B** = right mouse button (pass,
+    hold for a saucer, stick on the ice), **II** = pause
+  The game goes full screen and sideways when it starts, where the browser allows it, and asks you
+  to turn the phone if it is upright. Menus scroll and shrink to fit a small screen, and small
+  screens get a scale that fills them.
+- The phone notice now says that mobile play is a work in progress and not the best experience
+  yet, and lets you play.
+- Bots turn sharper: they cut harder in crossovers, stop quicker and turn their body faster.
+- Bots do tricks against a defender in front of them: a spin-o-rama (a full turn on the puck,
+  out of reach of checks and sticks), a toe drag (deke and cut away) or stickhandling the puck
+  side to side while they look for a gap.
+
+## 0.4.10
+
+- A simpler game: **no more sprint** and no stamina meter.
+- **Body checks happen by skating into a man.** There is no check button any more: skate hard into
+  an opponent, and the faster you come in, the harder the hit. The puck carrier can't hit. On
+  defence, the left button is a stick swing (poke check).
+- **The puck sticks to the blade from further away**: a slow loose puck or a teammate's pass is
+  taken about half a metre further out than before (10 instead of 7). Passes and set plays connect
+  much more easily. Hard shots are still blocked only from the old distance.
+- E and Space both do the same as the right mouse button. The game uses no Shift key, so Firefox's
+  Shift + right click menu can't open.
+- Bots decide each time they come in: take the body, or stay with the carrier at his speed and go
+  for the puck with the stick.
+
 ## 0.4.9
 
 - Firefox no longer opens its right-click menu in the middle of play. Firefox always opens it for

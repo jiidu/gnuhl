@@ -14,7 +14,9 @@
   ctx.imageSmoothingEnabled = false;
   const stage = document.getElementById('stage');
   function fit() {
-    const s = Math.max(1, Math.floor(Math.min(innerWidth / VW, innerHeight / VH)));
+    // Integer pixel scaling where there is room; phones get a fractional scale to fill the screen
+    const raw = Math.min(innerWidth / VW, innerHeight / VH);
+    const s = raw >= 2 || !document.body.classList.contains('touch') ? Math.max(1, Math.floor(raw)) : Math.max(0.5, raw);
     stage.style.width = VW * s + 'px'; stage.style.height = VH * s + 'px';
     stage.style.setProperty('--s', s);
   }
@@ -685,8 +687,6 @@
       if (fd.bruise) { ctx.fillStyle = '#6c3c8c'; for (const [c, r] of [[7, 6], [7, 7], [8, 7], [9, 7]]) ctx.fillRect(fxp(c), sy0 + r, 1, 1); }
     }
     if (!back) drawStick();
-    // Sprint: short streaks behind the skates
-    if (p[19] && speed > 40) { ctx.fillStyle = '#c4d4e8'; for (let k = 0; k < 2; k++) ctx.fillRect(px - Math.round(fx * 14) - 6 + k * 8, py - 2 - k * 3, 5, 1); }
     // Speed lines while lunging into a check
     if (p[9]) { ctx.fillStyle = '#9c9ca8'; for (let k = 0; k < 3; k++) ctx.fillRect(px - Math.round(fx * 16) - 4 + k * 4, sy0 + 10 + k * 6, 6, 1); }
     // Meters: shot power, check charge
@@ -1138,7 +1138,7 @@
       case 'pass': case 'saucer': if (P[e.p]) P[e.p].ps++; break;
       case 'hit': if (P[e.a]) P[e.a].hit++; break;
       case 'steal': if (P[e.p]) P[e.p].st++; break;
-      case 'deke': if (P[e.p]) P[e.p].dk++; break;
+      case 'deke': case 'spin': if (P[e.p]) P[e.p].dk++; break;
       case 'goal': if (P[e.scorer]) P[e.scorer].g++; if (P[e.assist]) P[e.assist].a++; stats.sog[e.team]++; break;
       // the goalie in net k plays for the other team; a save is a shot on goal for the shooting team
       case 'save': stats.sv[1 - e.goal]++; stats.sog[e.goal]++; break;
@@ -1200,6 +1200,7 @@
       }
       case 'deke': if (mine) toast(e.goalie ? pick(['FAKED OUT!', 'WRONG WAY, GOALIE!', 'SOLD HIM!']) : e.bots ? pick(['DANGLE!', 'SILKY MITTS!', 'ANKLES BROKEN!']) : 'DEKE!'); break;
       case 'evade': if (mine) toast('DODGED!'); break;
+      case 'spin': toast(pick(['SPIN-O-RAMA!', 'SPIN MOVE!', 'WHAT A SPIN!'])); break;
       case 'steal': if (mine) toast('STOLEN!'); break;
       case 'over':
         banner('<b>' + esc(tName(e.winner).toUpperCase()) + ' WIN!</b><span>FINAL: ' + TEAMS[0].team.abbr + ' ' + e.score[0] + ' – ' + e.score[1] + ' ' + TEAMS[1].team.abbr + '</span>');
@@ -1217,6 +1218,7 @@
       case 'post': ooh(1); crowdMood.ooh = 0.9; break;
       case 'save': applause(e.spd > 170 ? 0.7 : 0.35); break;
       case 'deke': if (e.goalie) cheer(0.25); break;
+      case 'spin': cheer(0.3); break;
     }
   }
 
@@ -1268,14 +1270,7 @@
     show('menu');
   }
 
-  const stamEl = $('stamina'), stamFill = $('stamina-fill');
   function updateHud(v, dt) {
-    const meP = mySlot >= 0 && mode !== 'attract' ? v.p[mySlot] : null;
-    stamEl.hidden = !meP;
-    if (meP) {
-      const st = meP[18] ?? 1, pct = Math.round(st * 50) * 2;
-      if (cache.stam !== pct) { cache.stam = pct; stamFill.style.width = pct + '%'; stamFill.className = st < 0.25 ? 'low' : meP[19] ? 'on' : ''; }
-    }
     setText(hud.home, 'h', String(v.sc[0])); setText(hud.away, 'a', String(v.sc[1]));
     const c = Math.floor(v.c), mm = (c / 60) | 0, ss = c % 60;
     setText(hud.clock, 'c', mm + ':' + String(ss).padStart(2, '0'));
@@ -1301,31 +1296,135 @@
   }
 
   // ---------------- Controls ----------------
-  // Keyboard: skating only. Mouse: stick (move), shoot/tip-in (left), pass/check (right).
+  // Keyboard: skating, E / Space = right button. Mouse: stick (move), shoot/tip-in/poke (left), pass/stick down (right).
   const keys = new Set(), latch = new Set();
   const mouse = { x: -1, y: -1, left: false, right: false, inside: false };
   addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Enter') e.target.dispatchEvent(new Event('submit-enter')); return; }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Escape') { toggleMenu(); return; }
-    if (e.code === 'KeyE' && !keys.has('KeyE') && screen === '') { latch.add('pass'); latch.add('check'); }
+    if ((e.code === 'KeyE' || e.code === 'Space') && !keys.has(e.code) && screen === '') latch.add('pass');
     keys.add(e.code);
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); mouse.left = false; mouse.right = false; });
   const toCanvas = e => { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * VW / r.width; mouse.y = (e.clientY - r.top) * VH / r.height; };
-  cv.addEventListener('pointermove', e => { toCanvas(e); mouse.inside = true; });
+  const isMouse = e => e.pointerType !== 'touch' && e.pointerType !== 'pen';
+  cv.addEventListener('pointermove', e => { if (!isMouse(e)) return; toCanvas(e); mouse.inside = true; });
   cv.addEventListener('pointerleave', () => { mouse.inside = false; });
   cv.addEventListener('pointerdown', e => {
-    toCanvas(e); unlockAudio();
+    unlockAudio();
+    if (!isMouse(e)) { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); fit(); } return; }
+    toCanvas(e);
     if (e.button === 0) { mouse.left = true; latch.add('shoot'); }
-    if (e.button === 2) { mouse.right = true; latch.add('pass'); latch.add('check'); }
+    if (e.button === 2) { mouse.right = true; latch.add('pass'); }
     try { cv.setPointerCapture(e.pointerId); } catch (_) { }
     e.preventDefault();
   });
-  cv.addEventListener('pointerup', e => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
+  cv.addEventListener('pointerup', e => { if (!isMouse(e)) return; if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
+
+  // ---------------- Touch controls ----------------
+  // Left half: a floating thumbstick for skating. Right half: the stick. Dragging moves the blade
+  // the way the finger goes; a quick flick towards the opponents' goal is a wrist shot in the
+  // flick's direction. Pull the finger back (away from the goal) to load a slapshot, then flick.
+  // A = the left mouse button (poke check, call for a pass), B = the right (pass, stick down).
+  const touchEl = $('touch');
+  const tc = { move: null, stick: null, a: false, b: false, hold: false, aimT: 0, aimX: 0, aimZ: 0, flicked: false };
+  const TPX = 0.3;                       // world units of blade offset per CSS pixel of drag
+  const tEl = id => $(id);
+  function tShow(ring, knob, t) {
+    const r = tEl(ring), k = tEl(knob);
+    if (!t) { r.hidden = k.hidden = true; return; }
+    r.hidden = k.hidden = false;
+    r.style.left = t.x0 + 'px'; r.style.top = t.y0 + 'px';
+    let dx = t.x - t.x0, dy = t.y - t.y0; const d = Math.hypot(dx, dy), m = 48;
+    if (d > m) { dx *= m / d; dy *= m / d; }
+    k.style.left = t.x0 + dx + 'px'; k.style.top = t.y0 + dy + 'px';
+  }
+  // Direction to the goal I attack, on screen: team 0 attacks the top, team 1 the bottom
+  const goalDirY = () => (mySlot >= 2 ? 1 : -1);
+  const iHavePuck = () => !!(lastView && mySlot >= 0 && lastView.pk[2] === mySlot);
+  function aimFor(dx, dy, secs) { const d = Math.hypot(dx, dy) || 1; tc.aimX = dx / d * 30; tc.aimZ = dy / d * 30; tc.aimT = secs; }
+  function releaseShot(dx, dy) {
+    aimFor(dx, dy, 0.25);
+    if (tc.hold) tc.hold = false;       // the loaded slapshot goes on release
+    else latch.add('shoot');            // a quick press and release: wrist shot
+  }
+  touchEl.addEventListener('pointerdown', e => {
+    e.preventDefault(); unlockAudio();
+    const t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, hist: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }] };
+    const btn = e.target.closest && e.target.closest('.tbtn');
+    if (btn) {
+      if (btn.id === 't-pause') { toggleMenu(); return; }
+      if (btn.id === 't-a') { tc.a = true; latch.add('shoot'); }
+      if (btn.id === 't-b') { tc.b = true; latch.add('pass'); }
+      btn.classList.add('on'); t.btn = btn;
+      try { touchEl.setPointerCapture(e.pointerId); } catch (_) { }
+      (tc.btns = tc.btns || {})[e.pointerId] = t;
+      return;
+    }
+    if (e.clientX < innerWidth / 2) { if (!tc.move) tc.move = t; else return; }
+    else { if (!tc.stick) { tc.stick = t; tc.flicked = false; } else return; }
+    try { touchEl.setPointerCapture(e.pointerId); } catch (_) { }
+  });
+  touchEl.addEventListener('pointermove', e => {
+    const t = tc.move && tc.move.id === e.pointerId ? tc.move : tc.stick && tc.stick.id === e.pointerId ? tc.stick : null;
+    if (!t) return;
+    e.preventDefault();
+    t.x = e.clientX; t.y = e.clientY;
+    if (t !== tc.stick) return;
+    t.hist.push({ t: e.timeStamp, x: t.x, y: t.y });
+    while (t.hist.length > 2 && e.timeStamp - t.hist[0].t > 90) t.hist.shift();
+    const h0 = t.hist[0], dt = Math.max(1, e.timeStamp - h0.t), vx = (t.x - h0.x) / dt, vy = (t.y - h0.y) / dt, sp = Math.hypot(vx, vy);
+    const towards = (vy * goalDirY()) / (sp || 1);
+    // Pulled back away from the goal with the puck: load the slapshot
+    const ox = t.x - t.x0, oy = t.y - t.y0, ol = Math.hypot(ox, oy);
+    if (iHavePuck() && !tc.hold && ol > 28 && (oy * goalDirY()) / ol < -0.5) { tc.hold = true; tc.flicked = false; }
+    // A flick: fast and long enough
+    if (sp > 0.9 && Math.hypot(t.x - h0.x, t.y - h0.y) > 26) {
+      if (!tc.flicked && iHavePuck() && towards > 0.25) { tc.flicked = true; releaseShot(vx, vy); }
+      else if (!tc.flicked && !iHavePuck() && towards > 0.25) { tc.flicked = true; latch.add('shoot'); }   // poke check / call for a pass
+    } else if (sp < 0.3) tc.flicked = false;
+  });
+  const tUp = e => {
+    if (tc.btns && tc.btns[e.pointerId]) {
+      const t = tc.btns[e.pointerId]; t.btn.classList.remove('on');
+      if (t.btn.id === 't-a') tc.a = false; if (t.btn.id === 't-b') tc.b = false;
+      delete tc.btns[e.pointerId]; return;
+    }
+    if (tc.move && tc.move.id === e.pointerId) tc.move = null;
+    if (tc.stick && tc.stick.id === e.pointerId) {
+      // Let go with a slapshot loaded and no flick: it goes at the goal
+      if (tc.hold) { const me = lastView && lastView.p[mySlot]; const g = Sim.GOALS[mySlot >= 2 ? 1 : 0]; if (me) aimFor(MID - me[0], g.z - me[1], 0.25); tc.hold = false; }
+      tc.stick = null;
+    }
+  };
+  touchEl.addEventListener('pointerup', tUp); touchEl.addEventListener('pointercancel', tUp);
+  touchEl.addEventListener('contextmenu', e => e.preventDefault());
+  // Show the touch layer only in play, on touch screens
+  function syncTouch(dt) {
+    const on = document.body.classList.contains('touch') && !screen && mode !== 'attract' && !(replay && replay.frames);
+    if (touchEl.hidden === on) touchEl.hidden = !on;
+    if (!on) { tc.move = tc.stick = null; tc.hold = tc.a = tc.b = false; }
+    tc.aimT = Math.max(0, tc.aimT - dt);
+    tShow('t-ring', 't-knob', tc.move); tShow('t-sring', 't-sknob', tc.stick);
+    tEl('t-sknob').classList.toggle('load', tc.hold);
+  }
+  function touchInput(inp) {
+    if (tc.move) {
+      const dx = tc.move.x - tc.move.x0, dy = tc.move.y - tc.move.y0, d = Math.hypot(dx, dy);
+      if (d > 8) { const f = Math.min(1, d / 44); inp.mx = dx / d * f; inp.mz = dy / d * f; }
+    }
+    if (tc.aimT > 0) { inp.ax = tc.aimX; inp.az = tc.aimZ; }
+    else if (tc.stick) {
+      const dx = tc.stick.x - tc.stick.x0, dy = tc.stick.y - tc.stick.y0;
+      if (Math.hypot(dx, dy) > 6) { inp.ax = dx * TPX; inp.az = dy * TPX; }
+    }
+    if (tc.hold || tc.a) { inp.shoot = true; inp.deflect = true; }
+    if (tc.b) inp.pass = true;
+  }
   // (the browser's right-click menu is blocked by a small script at the top of index.html. Firefox
-  // still opens it for Shift + right click whatever a page does, so sprint is on Space, not Shift.)
+  // still opens it for Shift + right click whatever a page does, so the game has no Shift key.)
 
   // Mouse position in rink coordinates (inverse projection)
   function mouseWorld() {
@@ -1338,7 +1437,7 @@
     const inp = {
       mx: (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0),
       mz: (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0),
-      ax: 0, az: 0, sprint: k('Space'), shoot: mouse.left, pass: mouse.right || k('KeyE'), check: mouse.right || k('KeyE'), deke: false, deflect: mouse.left,
+      ax: 0, az: 0, shoot: mouse.left, pass: mouse.right || k('KeyE') || k('Space'), deke: false, deflect: mouse.left,
     };
     const me = lastView && mySlot >= 0 ? lastView.p[mySlot] : null;
     const mw = mouseWorld();
@@ -1352,10 +1451,10 @@
       const b = i => gp.buttons[i] && gp.buttons[i].pressed;
       if (b(14)) inp.mx = -1; if (b(15)) inp.mx = 1; if (b(12)) inp.mz = -1; if (b(13)) inp.mz = 1;
       if (b(7) || b(2)) { inp.shoot = true; inp.deflect = true; }
-      if (b(4) || b(10)) inp.sprint = true;
-      if (b(5) || b(0)) { inp.pass = true; inp.check = true; }
+      if (b(5) || b(0)) inp.pass = true;
       if (b(9) && !padStart) toggleMenu(); padStart = b(9);
     }
+    touchInput(inp);
     return inp;
   }
   let padStart = false;
@@ -1930,7 +2029,14 @@
   document.querySelectorAll('.arrow').forEach(b => b.addEventListener('click', () => changeTeam(+b.dataset.side, +b.dataset.d)));
   document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => { teamSide = +c.dataset.side; drawTeamCards(); }));
   $('btn-back').addEventListener('click', () => show('menu'));
-  $('btn-start').addEventListener('click', () => { unlockAudio(); startLocal(cleanName()); });
+  // On a phone, the game goes full screen and sideways (where the browser allows it)
+  function touchFullscreen() {
+    if (!document.body.classList.contains('touch') || document.fullscreenElement) return;
+    const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    try { Promise.resolve(req.call(el)).then(() => window.screen.orientation && window.screen.orientation.lock && window.screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (_) { }
+  }
+  $('btn-start').addEventListener('click', () => { unlockAudio(); touchFullscreen(); startLocal(cleanName()); });
   nameIn.addEventListener('submit-enter', () => $('btn-start').click());
 
   // Pause
@@ -2044,7 +2150,7 @@
     const tR = performance.now();
     render(rv || v, dt, time, !!rv);
     perf.push(performance.now() - tR); if (perf.length > 600) perf.shift();
-    updateHud(v, dt);
+    updateHud(v, dt); syncTouch(dt);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
