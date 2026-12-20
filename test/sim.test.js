@@ -200,3 +200,28 @@ test('a body check needs a sprint into the man or a head-on crash; a plain bump 
   assert.strictEqual(crash(true, false), true);
   assert.strictEqual(crash(false, true), true);
 });
+
+test('game.js starts and draws frames in a stand-in browser without errors', () => {
+  // Every DOM and canvas call goes to a stub that accepts anything, so only mistakes in game.js
+  // itself (a missing function, a misspelt variable) can throw.
+  const stub = () => new Proxy(function () { }, {
+    get: (target, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'length' ? 0 : key in target ? target[key] : (target[key] = stub())),
+    apply: () => stub(), construct: () => stub(), set: (target, key, value) => { target[key] = value; return true; },
+  });
+  const frames = [];
+  const win = {
+    Sim, Room: require('../public/room.js'), document: stub(), navigator: { getGamepads: () => [], maxTouchPoints: 0 },
+    location: { search: '', hostname: 'localhost', protocol: 'http:', host: 'localhost', href: 'http://localhost/' },
+    localStorage: { getItem: () => null, setItem() { } }, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false, addEventListener() { } }), addEventListener() { }, removeEventListener() { },
+    requestAnimationFrame: f => frames.push(f), setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { },
+    performance: { now: () => 0 }, URLSearchParams, Promise, Math, JSON, Date, console,
+    fetch: () => new Promise(() => { }), WebSocket: stub(), AudioContext: undefined, Image: stub(),
+  };
+  win.window = win; win.self = win;
+  const vm = require('vm');
+  vm.runInNewContext(require('fs').readFileSync(require('path').join(__dirname, '../public/game.js'), 'utf8'), vm.createContext(win));
+  let drawn = 0;
+  for (; drawn < 120 && frames.length; drawn++) frames.shift()(16.7 * (drawn + 1));
+  assert.strictEqual(drawn, 120, 'the frame loop stopped after ' + drawn + ' frames');
+});

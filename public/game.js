@@ -1470,6 +1470,15 @@
     }
     if (touch.buttonHeld || touch.slapLoading || touch.pressLeft > 0) inp.shoot = true;
   }
+  // (the browser's right-click menu is blocked by a small script at the top of index.html. Firefox
+  // still opens it for Shift + right click whatever a page does, so the game has no Shift key.)
+
+  // Mouse position in rink coordinates (inverse projection)
+  function mouseWorld() {
+    if (mouse.x < 0) return null;
+    const z = zTop + (mouse.y - 20) / ZY;
+    return { x: camX + (mouse.x - 160) / SC(z), z };
+  }
   function readInput() {
     const k = c => keys.has(c);
     const inp = {
