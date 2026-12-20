@@ -45,10 +45,15 @@
   #toast { position: absolute; left: 50%; top: 26%; transform: translateX(-50%) skewX(-10deg); font-size: calc(var(--s) * 6px); color: var(--yellow); text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #000, calc(var(--s) * -0.6px) calc(var(--s) * -0.6px) 0 #000; white-space: nowrap; pointer-events: none; }
 
   /* Screens */
+  #stamina { left: calc(var(--s) * 6px); bottom: calc(var(--s) * 42px); display: flex; align-items: center; gap: calc(var(--s) * 2.5px); padding: calc(var(--s) * 2.5px) calc(var(--s) * 3px); font-size: calc(var(--s) * 2.4px); color: var(--silver); }
+  #stamina .track { width: calc(var(--s) * 34px); height: calc(var(--s) * 3px); background: #000; border: calc(var(--s) * 0.7px) solid var(--steel); }
+  #stamina-fill { height: 100%; width: 100%; background: linear-gradient(var(--yellow), #c8a800); }
+  #stamina-fill.on { background: linear-gradient(#fff, var(--yellow)); }
+  #stamina-fill.low { background: linear-gradient(#ff5050, var(--red)); }
   .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   #menu { background: radial-gradient(ellipse at 50% 40%, rgba(20, 36, 108, 0.55), rgba(2, 4, 20, 0.88) 70%); }
   #teams, #pause, #dialog, #stats { background: rgba(2, 4, 20, 0.78); }
-  body.on-stats #score, body.on-stats #net, body.on-stats #banner, body.on-stats #toast { display: none; }
+  body.on-stats #score, body.on-stats #net, body.on-stats #stamina, body.on-stats #banner, body.on-stats #toast { display: none; }
   .title { display: flex; flex-direction: column; align-items: center; gap: 22px; width: min(94%, 720px); }
   .logo { position: relative; text-align: center; padding: 26px 0 10px; width: 100%; }
   .logo .bar::before { content: ''; position: absolute; left: 4%; right: 4%; top: 50%; height: 34px; transform: translateY(-62%) skewX(-20deg); background: linear-gradient(#f26b1d 0 33%, #f4f8fb 33% 45%, #12305a 45% 100%); box-shadow: 0 0 0 3px #000; }
@@ -174,7 +179,7 @@
   body.playing #game { cursor: none; }
   #replay { position: absolute; inset: 0; }
   /* During a replay the screen is just the replay: no half-hidden scoreboard or panels under the black bars */
-  body.replaying #score, body.replaying #net, body.replaying #banner, body.replaying #toast { display: none; }
+  body.replaying #score, body.replaying #net, body.replaying #stamina, body.replaying #banner, body.replaying #toast { display: none; }
   #replay .bar { position: absolute; left: 0; right: 0; height: calc(var(--s) * 14px); background: #000; display: flex; align-items: center; padding: 0 calc(var(--s) * 6px); font-size: calc(var(--s) * 3.4px); }
   #replay .top { top: 0; color: #fc3c3c; } #replay .bot { bottom: 0; justify-content: flex-end; color: var(--silver); font-size: calc(var(--s) * 2.6px); }
   #replay .top span { animation: blink 1s steps(2, start) infinite; }
@@ -196,8 +201,7 @@
   #touch .knob.load { background: rgba(252, 60, 40, 0.6); }
   #touch .tbtn { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #000; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; text-shadow: 2px 2px 0 #000; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35); opacity: 0.8; }
   #touch .tbtn.on { opacity: 1; filter: brightness(1.4); }
-  #t-a { right: max(96px, calc(env(safe-area-inset-right) + 96px)); bottom: 18px; background: #c81818; }
-  #t-b { right: max(18px, calc(env(safe-area-inset-right) + 18px)); bottom: 62px; background: #2048c8; }
+  #t-a { right: max(24px, calc(env(safe-area-inset-right) + 24px)); bottom: 24px; width: 76px; height: 76px; background: #c81818; }
   #t-pause { left: max(12px, env(safe-area-inset-left)); top: 10px; width: 44px; height: 44px; font-size: 11px; background: #101828; border-radius: 6px; }
   #t-hint { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 8px; color: rgba(255, 255, 255, 0.75); text-shadow: 1px 1px 0 #000; white-space: nowrap; pointer-events: none; }
   /* Phones in portrait: the rink needs the width */
@@ -215,6 +219,7 @@
 <body>
 <div id="stage">
   <canvas id="game" width="320" height="224" aria-label="Game view"></canvas>
+  <div id="stamina" class="panel" hidden><span>STAMINA</span><div class="track"><div id="stamina-fill"></div></div></div>
   <div id="score" class="panel" aria-live="polite">
     <div class="stripe" id="st-home"></div><div id="ab-home">HOM</div><div class="n" id="sc-home">0</div>
     <div class="stripe row2" id="st-away"></div><div class="row2" id="ab-away">AWY</div><div class="n row2" id="sc-away">0</div>
@@ -341,12 +346,11 @@
         <h2>CONTROLS</h2>
         <div class="ctrls">
           <div class="cbox touchonly"><div><b>LEFT THUMB</b><span>Touch anywhere on the left half and drag: skate.<br>Skate into a man to hit him</span></div></div>
-          <div class="cbox touchonly"><div><b>RIGHT THUMB</b><span>Drag on the right half: move the stick.<br>Flick towards the goal: wrist shot.<br>Pull back, then flick: slapshot</span></div></div>
-          <div class="cbox touchonly"><div><b>A</b><span>Defending: poke check<br>Teammate has it: call for a pass</span></div></div>
-          <div class="cbox touchonly"><div><b>B</b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
+          <div class="cbox touchonly"><div><b>RIGHT THUMB</b><span>Drag on the right half: move the stick and aim.<br>Flick: a shot that way (at a teammate: saucer pass).<br>Pull back, then flick: slapshot</span></div></div>
+          <div class="cbox touchonly"><div><b>A: THE BUTTON</b><span>With the puck: short tap = pass · a bit longer = shot · long = slapshot<br>Without it: tap = poke check / call for a pass · hold = sprint</span></div></div>
           <div class="cbox mouseonly"><div class="mouse"><i class="lb"></i><i class="rb"></i></div><div><b>MOVE THE MOUSE</b><span>Stick and aim. The puck follows your blade. Quick sweep = deke</span></div></div>
-          <div class="cbox mouseonly"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>LEFT BUTTON</b><span>Tap: wrist shot · Hold: slapshot<br>Defending: stick swing (poke check)<br>Teammate has it: call for a pass</span></div></div>
-          <div class="cbox mouseonly"><div class="mouse"><i class="lb"></i><i class="rb on"></i></div><div><b>RIGHT BUTTON <kbd class="sm">E</kbd> <kbd class="sm">SPACE</kbd></b><span>Tap: pass · Hold: saucer pass<br>Defending: stick on the ice<br>Teammate has it, hold: call for a shot</span></div></div>
+          <div class="cbox mouseonly"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>THE BUTTON (LEFT)</b><span>With the puck, aimed with the mouse: short tap = pass · a bit longer = shot (at a teammate: saucer pass) · long = slapshot<br>Without it: tap = poke check / call for a pass · hold = sprint</span></div></div>
+          <div class="cbox mouseonly"><div><b>AT THE NET</b><span>In front of the goal your stick is down for a tip-in by itself. Your bot teammate shoots for it</span></div></div>
           <div class="cbox mouseonly"><div class="keyset"><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><b>SKATE</b><span>WASD or the arrow keys<br>Skate into a man to hit him · <kbd class="sm">ESC</kbd> pause</span></div></div>
         </div>
       </div>
@@ -380,16 +384,16 @@
       <h2 id="dialog-title">CONTROLS</h2>
       <div id="dlg-controls" class="keys">
         <kbd>WASD / ARROWS</kbd><span>Skate. The puck sticks to your blade when it comes close: skate near a loose puck or a pass to take it</span>
-        <kbd>BODY CHECK</kbd><span>Skate hard into an opponent. The faster you come in, the harder the hit. The puck carrier can't hit</span>
+        <kbd>SPRINT</kbd><span>Without the puck, hold the button. Uses stamina, which comes back slowly</span>
+        <kbd>BODY CHECK</kbd><span>Sprint into an opponent, or crash into him head-on. The faster, the harder the hit. The puck carrier can't hit</span>
         <kbd>MOVE MOUSE</kbd><span>Move your stick, the puck follows the blade. A quick sweep (forehand to backhand or back) is a deke that fakes defenders and the goalie</span>
-        <kbd>WITH THE PUCK</kbd><span>The shot goes where the mouse points. Left: tap = wrist shot, hold = slapshot (you glide while loading it). Right: tap = pass, hold = saucer pass</span>
-        <kbd>TEAMMATE HAS IT</kbd><span>Left: call for a pass (hold left as it arrives for a one-timer slapshot). Hold right: call for a shot and tip it in. Your bot teammate waits at the blue line for your pass</span>
+        <kbd>WITH THE PUCK</kbd><span>One button, and everything goes where the mouse points. Short tap = pass along the ice. A bit longer = shot, or a saucer pass when aimed at a teammate. Long = slapshot (you glide while loading it). The meter above you turns white, yellow, red</span>
+        <kbd>TEAMMATE HAS IT</kbd><span>Tap: call for a pass (press as it arrives for a one-timer). In front of the net your stick is down for a tip by itself. Your bot teammate waits at the blue line for your pass</span>
         <kbd>SCORING</kbd><span>A plain shot the goalie sees is nearly always saved. Dangle him with a deke, tip a shot in, one-time a cross pass or shoot through a screen in front of him</span>
-        <kbd>DEFENDING</kbd><span>Left = stick swing (poke check). Hold right = stick on the ice</span>
+        <kbd>DEFENDING</kbd><span>Tap = stick swing (poke check). Hold = sprint</span>
         <kbd>ESC</kbd><span>Pause</span>
-        <kbd>E / SPACE</kbd><span>Does the same as the right mouse button</span>
         <kbd>CLICK / ENTER</kbd><span>Skip a goal replay (after the first second)</span>
-        <kbd>GAMEPAD</kbd><span>Left stick skate · right stick stick · RT = left button · RB = right button</span>
+        <kbd>GAMEPAD</kbd><span>Left stick skate · right stick stick · RT = the button</span>
       </div>
       <div id="dlg-about" class="legal" hidden>
         <p><b>GnuHL</b> <span class="ver">v0.1.0</span> – Copyright © 2026 JP Hakoluoto.</p>
@@ -419,7 +423,6 @@
   <div class="ring" id="t-sring" hidden></div><div class="knob stick" id="t-sknob" hidden></div>
   <div class="tbtn" id="t-pause">II</div>
   <div class="tbtn" id="t-a">A</div>
-  <div class="tbtn" id="t-b">B</div>
   <div id="t-hint">LEFT: SKATE · RIGHT: STICK, FLICK TO SHOOT</div>
 </div>
 <div id="turn">TURN YOUR PHONE SIDEWAYS<br>TO PLAY</div>
@@ -430,7 +433,7 @@
     <div id="nm-text">
       <p class="big">Touch controls are new and still being worked on.</p>
       <p>You can play on a phone or a tablet, but it is not the best experience yet. GnuHL plays best on a computer with a mouse and a keyboard (a gamepad works there too).</p>
-      <p>Hold your phone sideways. Left thumb skates, right thumb moves the stick: flick towards the goal to shoot, pull back first and then flick for a slapshot.</p>
+      <p>Hold your phone sideways. Left thumb skates, right thumb moves the stick: flick towards the goal to shoot, pull back first and then flick for a slapshot. A is the button: short tap = pass, a bit longer = shot, long = slapshot; hold it without the puck to sprint.</p>
     </div>
     <button class="mini" id="nm-continue">PLAY</button>
   </div>

@@ -687,15 +687,17 @@
       if (fd.bruise) { ctx.fillStyle = '#6c3c8c'; for (const [c, r] of [[7, 6], [7, 7], [8, 7], [9, 7]]) ctx.fillRect(fxp(c), sy0 + r, 1, 1); }
     }
     if (!back) drawStick();
+    // Sprint: short streaks behind the skates
+    if (p[19] && speed > 40) { ctx.fillStyle = '#c4d4e8'; for (let k = 0; k < 2; k++) ctx.fillRect(px - Math.round(fx * 14) - 6 + k * 8, py - 2 - k * 3, 5, 1); }
     // Speed lines while lunging into a check
     if (p[9]) { ctx.fillStyle = '#9c9ca8'; for (let k = 0; k < 3; k++) ctx.fillRect(px - Math.round(fx * 16) - 4 + k * 4, sy0 + 10 + k * 6, 6, 1); }
-    // Meters: shot power, check charge
+    // Meter above the player
     const meter = (val, col) => {
       ctx.fillStyle = C.k; ctx.fillRect(px - 11, sy0 - 6, 22, 4);
       ctx.fillStyle = col; ctx.fillRect(px - 10, sy0 - 5, Math.round(Math.min(1, val) * 20), 2);
     };
-    if (windup >= 0) meter(windup / 1.0, windup < 0.2 ? '#fcfcfc' : windup < 0.7 ? C.yel : C.red);
-    if (charge >= 0) meter(charge, charge < 0.35 ? '#fcfcfc' : charge < 0.75 ? '#fca044' : C.red);
+    // The button's meter: white = a pass on release, yellow = a shot, red = a slapshot loading
+    if (windup >= 0) meter(windup / 1.2, windup < Sim.K.PASS_TAP ? '#fcfcfc' : windup < Sim.K.SLAP_HOLD ? C.yel : C.red);
     // Name tag and own-player marker
     let ty = sy0 - 7;
     if (i === mySlot && mode !== 'attract') { meMarker(px, ty); ty -= 8; }
@@ -1270,7 +1272,14 @@
     show('menu');
   }
 
+  const stamEl = $('stamina'), stamFill = $('stamina-fill');
   function updateHud(v, dt) {
+    const meP = mySlot >= 0 && mode !== 'attract' ? v.p[mySlot] : null;
+    stamEl.hidden = !meP;
+    if (meP) {
+      const st = meP[18] ?? 1, pct = Math.round(st * 50) * 2;
+      if (cache.stam !== pct) { cache.stam = pct; stamFill.style.width = pct + '%'; stamFill.className = st < 0.25 ? 'low' : meP[19] ? 'on' : ''; }
+    }
     setText(hud.home, 'h', String(v.sc[0])); setText(hud.away, 'a', String(v.sc[1]));
     const c = Math.floor(v.c), mm = (c / 60) | 0, ss = c % 60;
     setText(hud.clock, 'c', mm + ':' + String(ss).padStart(2, '0'));
@@ -1296,18 +1305,18 @@
   }
 
   // ---------------- Controls ----------------
-  // Keyboard: skating, E / Space = right button. Mouse: stick (move), shoot/tip-in/poke (left), pass/stick down (right).
+  // Keyboard: skating only (and Esc). Mouse: moving it moves the stick and aims; the left button is the one
+  // button for everything. The same on a gamepad (RT) and on a touch screen (A).
   const keys = new Set(), latch = new Set();
   const mouse = { x: -1, y: -1, left: false, right: false, inside: false };
   addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Enter') e.target.dispatchEvent(new Event('submit-enter')); return; }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Escape') { toggleMenu(); return; }
-    if ((e.code === 'KeyE' || e.code === 'Space') && !keys.has(e.code) && screen === '') latch.add('pass');
     keys.add(e.code);
   });
   addEventListener('keyup', e => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); mouse.left = false; mouse.right = false; });
+  addEventListener('blur', () => { keys.clear(); mouse.left = false; });
   const toCanvas = e => { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * VW / r.width; mouse.y = (e.clientY - r.top) * VH / r.height; };
   const isMouse = e => e.pointerType !== 'touch' && e.pointerType !== 'pen';
   cv.addEventListener('pointermove', e => { if (!isMouse(e)) return; toCanvas(e); mouse.inside = true; });
@@ -1317,127 +1326,156 @@
     if (!isMouse(e)) { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); fit(); } return; }
     toCanvas(e);
     if (e.button === 0) { mouse.left = true; latch.add('shoot'); }
-    if (e.button === 2) { mouse.right = true; latch.add('pass'); }
     try { cv.setPointerCapture(e.pointerId); } catch (_) { }
     e.preventDefault();
   });
-  cv.addEventListener('pointerup', e => { if (!isMouse(e)) return; if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
+  cv.addEventListener('pointerup', e => { if (isMouse(e) && e.button === 0) mouse.left = false; });
 
   // ---------------- Touch controls ----------------
-  // Left half: a floating thumbstick for skating. Right half: the stick. Dragging moves the blade
-  // the way the finger goes; a quick flick towards the opponents' goal is a wrist shot in the
-  // flick's direction. Pull the finger back (away from the goal) to load a slapshot, then flick.
-  // A = the left mouse button (poke check, call for a pass), B = the right (pass, stick down).
+  // The same one button as the mouse, on a touch screen held sideways:
+  //   left thumb, anywhere on the left half: a thumbstick for skating
+  //   right thumb, anywhere on the right half: moves the stick (and aims) the way the finger goes
+  //   A: the button. With the puck: a short tap = pass, a little longer = shot, a long hold =
+  //      slapshot. Without it: tap = poke check or call for a pass, hold = sprint.
+  //   Gestures with the right thumb, with the puck:
+  //      a quick flick = a shot (a saucer pass if flicked at a teammate) in the flick's direction
+  //      pull back away from the goal, then flick = a slapshot
+  //   II: pause
   const touchEl = $('touch');
-  const tc = { move: null, stick: null, a: false, b: false, hold: false, aimT: 0, aimX: 0, aimZ: 0, flicked: false };
-  const TPX = 0.3;                       // world units of blade offset per CSS pixel of drag
-  const tEl = id => $(id);
-  function tShow(ring, knob, t) {
-    const r = tEl(ring), k = tEl(knob);
-    if (!t) { r.hidden = k.hidden = true; return; }
-    r.hidden = k.hidden = false;
-    r.style.left = t.x0 + 'px'; r.style.top = t.y0 + 'px';
-    let dx = t.x - t.x0, dy = t.y - t.y0; const d = Math.hypot(dx, dy), m = 48;
-    if (d > m) { dx *= m / d; dy *= m / d; }
-    k.style.left = t.x0 + dx + 'px'; k.style.top = t.y0 + dy + 'px';
+  const touch = {
+    skate: null,        // the left thumb: { id, x0, y0, x, y }
+    stick: null,        // the right thumb: the same, plus recent positions for flicks
+    buttonHeld: false,  // A is down
+    slapLoading: false, // pulled back for a slapshot
+    flicked: false,     // this flick has already fired
+    pressLeft: 0,       // seconds left of a timed press made by a flick
+    aimLeft: 0,         // seconds left of the aim a flick set
+    aimX: 0, aimZ: 0,
+  };
+  const BLADE_PER_PX = 0.3;     // rink units of blade offset per screen pixel of drag
+  const SHOT_PRESS = 0.22;      // a flick presses the button this long: a shot, not a pass
+  const FLICK_SPEED = 0.9;      // screen pixels per millisecond
+  const FLICK_LENGTH = 26;      // screen pixels within the last 90 ms
+
+  function showThumb(ringId, knobId, thumb) {
+    const ring = $(ringId), knob = $(knobId);
+    ring.hidden = knob.hidden = !thumb;
+    if (!thumb) return;
+    ring.style.left = thumb.x0 + 'px'; ring.style.top = thumb.y0 + 'px';
+    let dx = thumb.x - thumb.x0, dy = thumb.y - thumb.y0;
+    const d = Math.hypot(dx, dy), maxR = 48;
+    if (d > maxR) { dx *= maxR / d; dy *= maxR / d; }
+    knob.style.left = thumb.x0 + dx + 'px'; knob.style.top = thumb.y0 + dy + 'px';
   }
-  // Direction to the goal I attack, on screen: team 0 attacks the top, team 1 the bottom
+  // On screen, team 0 attacks upwards and team 1 downwards
   const goalDirY = () => (mySlot >= 2 ? 1 : -1);
   const iHavePuck = () => !!(lastView && mySlot >= 0 && lastView.pk[2] === mySlot);
-  function aimFor(dx, dy, secs) { const d = Math.hypot(dx, dy) || 1; tc.aimX = dx / d * 30; tc.aimZ = dy / d * 30; tc.aimT = secs; }
-  function releaseShot(dx, dy) {
-    aimFor(dx, dy, 0.25);
-    if (tc.hold) tc.hold = false;       // the loaded slapshot goes on release
-    else latch.add('shoot');            // a quick press and release: wrist shot
+  function aimFor(dx, dy, seconds) {
+    const d = Math.hypot(dx, dy) || 1;
+    touch.aimX = dx / d * 30; touch.aimZ = dy / d * 30; touch.aimLeft = seconds;
   }
+  function flickShot(dx, dy) {
+    aimFor(dx, dy, SHOT_PRESS + 0.15);
+    if (touch.slapLoading) touch.slapLoading = false;   // letting go of the loaded slapshot fires it
+    else touch.pressLeft = SHOT_PRESS;                   // a press long enough to be a shot
+  }
+
   touchEl.addEventListener('pointerdown', e => {
     e.preventDefault(); unlockAudio();
-    const t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, hist: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }] };
-    const btn = e.target.closest && e.target.closest('.tbtn');
-    if (btn) {
-      if (btn.id === 't-pause') { toggleMenu(); return; }
-      if (btn.id === 't-a') { tc.a = true; latch.add('shoot'); }
-      if (btn.id === 't-b') { tc.b = true; latch.add('pass'); }
-      btn.classList.add('on'); t.btn = btn;
-      try { touchEl.setPointerCapture(e.pointerId); } catch (_) { }
-      (tc.btns = tc.btns || {})[e.pointerId] = t;
-      return;
+    const finger = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, recent: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }] };
+    const button = e.target.closest && e.target.closest('.tbtn');
+    if (button && button.id === 't-pause') { toggleMenu(); return; }
+    if (button && button.id === 't-a') {
+      touch.buttonHeld = true; touch.buttonId = e.pointerId; latch.add('shoot');
+      button.classList.add('on');
+    } else if (e.clientX < innerWidth / 2) {
+      if (touch.skate) return;
+      touch.skate = finger;
+    } else {
+      if (touch.stick) return;
+      touch.stick = finger; touch.flicked = false;
     }
-    if (e.clientX < innerWidth / 2) { if (!tc.move) tc.move = t; else return; }
-    else { if (!tc.stick) { tc.stick = t; tc.flicked = false; } else return; }
     try { touchEl.setPointerCapture(e.pointerId); } catch (_) { }
   });
+
   touchEl.addEventListener('pointermove', e => {
-    const t = tc.move && tc.move.id === e.pointerId ? tc.move : tc.stick && tc.stick.id === e.pointerId ? tc.stick : null;
-    if (!t) return;
+    const finger = [touch.skate, touch.stick].find(f => f && f.id === e.pointerId);
+    if (!finger) return;
     e.preventDefault();
-    t.x = e.clientX; t.y = e.clientY;
-    if (t !== tc.stick) return;
-    t.hist.push({ t: e.timeStamp, x: t.x, y: t.y });
-    while (t.hist.length > 2 && e.timeStamp - t.hist[0].t > 90) t.hist.shift();
-    const h0 = t.hist[0], dt = Math.max(1, e.timeStamp - h0.t), vx = (t.x - h0.x) / dt, vy = (t.y - h0.y) / dt, sp = Math.hypot(vx, vy);
-    const towards = (vy * goalDirY()) / (sp || 1);
-    // Pulled back away from the goal with the puck: load the slapshot
-    const ox = t.x - t.x0, oy = t.y - t.y0, ol = Math.hypot(ox, oy);
-    if (iHavePuck() && !tc.hold && ol > 28 && (oy * goalDirY()) / ol < -0.5) { tc.hold = true; tc.flicked = false; }
-    // A flick: fast and long enough
-    if (sp > 0.9 && Math.hypot(t.x - h0.x, t.y - h0.y) > 26) {
-      if (!tc.flicked && iHavePuck() && towards > 0.25) { tc.flicked = true; releaseShot(vx, vy); }
-      else if (!tc.flicked && !iHavePuck() && towards > 0.25) { tc.flicked = true; latch.add('shoot'); }   // poke check / call for a pass
-    } else if (sp < 0.3) tc.flicked = false;
+    finger.x = e.clientX; finger.y = e.clientY;
+    if (finger !== touch.stick) return;
+
+    // Speed over the last 90 ms
+    finger.recent.push({ t: e.timeStamp, x: finger.x, y: finger.y });
+    while (finger.recent.length > 2 && e.timeStamp - finger.recent[0].t > 90) finger.recent.shift();
+    const first = finger.recent[0], ms = Math.max(1, e.timeStamp - first.t);
+    const vx = (finger.x - first.x) / ms, vy = (finger.y - first.y) / ms, speed = Math.hypot(vx, vy);
+    const towardsGoal = (vy * goalDirY()) / (speed || 1);
+
+    // Pulled back away from the goal with the puck: load a slapshot
+    const ox = finger.x - finger.x0, oy = finger.y - finger.y0, pulled = Math.hypot(ox, oy);
+    if (iHavePuck() && !touch.slapLoading && pulled > 28 && (oy * goalDirY()) / pulled < -0.5) {
+      touch.slapLoading = true; touch.flicked = false;
+    }
+    // A flick: fast and long enough. With the puck it is a shot (or a slapshot when loaded); a
+    // flick without the puck is a tap of the button (poke check, call for a pass).
+    const isFlick = speed > FLICK_SPEED && Math.hypot(finger.x - first.x, finger.y - first.y) > FLICK_LENGTH;
+    if (isFlick && !touch.flicked) {
+      touch.flicked = true;
+      if (iHavePuck()) flickShot(vx, vy);
+      else if (towardsGoal > 0.25) latch.add('shoot');
+    } else if (speed < 0.3) touch.flicked = false;
   });
-  const tUp = e => {
-    if (tc.btns && tc.btns[e.pointerId]) {
-      const t = tc.btns[e.pointerId]; t.btn.classList.remove('on');
-      if (t.btn.id === 't-a') tc.a = false; if (t.btn.id === 't-b') tc.b = false;
-      delete tc.btns[e.pointerId]; return;
+
+  function touchEnd(e) {
+    if (touch.buttonHeld && touch.buttonId === e.pointerId) {
+      touch.buttonHeld = false; $('t-a').classList.remove('on');
+      return;
     }
-    if (tc.move && tc.move.id === e.pointerId) tc.move = null;
-    if (tc.stick && tc.stick.id === e.pointerId) {
-      // Let go with a slapshot loaded and no flick: it goes at the goal
-      if (tc.hold) { const me = lastView && lastView.p[mySlot]; const g = Sim.GOALS[mySlot >= 2 ? 1 : 0]; if (me) aimFor(MID - me[0], g.z - me[1], 0.25); tc.hold = false; }
-      tc.stick = null;
+    if (touch.skate && touch.skate.id === e.pointerId) touch.skate = null;
+    if (touch.stick && touch.stick.id === e.pointerId) {
+      // Let go with a slapshot loaded and no flick: it goes at the middle of the goal
+      if (touch.slapLoading) {
+        const me = lastView && lastView.p[mySlot], goal = Sim.GOALS[mySlot >= 2 ? 1 : 0];
+        if (me) aimFor(MID - me[0], goal.z - me[1], 0.25);
+        touch.slapLoading = false;
+      }
+      touch.stick = null;
     }
-  };
-  touchEl.addEventListener('pointerup', tUp); touchEl.addEventListener('pointercancel', tUp);
+  }
+  touchEl.addEventListener('pointerup', touchEnd);
+  touchEl.addEventListener('pointercancel', touchEnd);
   touchEl.addEventListener('contextmenu', e => e.preventDefault());
-  // Show the touch layer only in play, on touch screens
+
+  // The touch layer is shown only in play, on touch screens
   function syncTouch(dt) {
     const on = document.body.classList.contains('touch') && !screen && mode !== 'attract' && !(replay && replay.frames);
     if (touchEl.hidden === on) touchEl.hidden = !on;
-    if (!on) { tc.move = tc.stick = null; tc.hold = tc.a = tc.b = false; }
-    tc.aimT = Math.max(0, tc.aimT - dt);
-    tShow('t-ring', 't-knob', tc.move); tShow('t-sring', 't-sknob', tc.stick);
-    tEl('t-sknob').classList.toggle('load', tc.hold);
+    if (!on) { touch.skate = touch.stick = null; touch.slapLoading = touch.buttonHeld = false; touch.pressLeft = 0; }
+    touch.aimLeft = Math.max(0, touch.aimLeft - dt);
+    touch.pressLeft = Math.max(0, touch.pressLeft - dt);
+    showThumb('t-ring', 't-knob', touch.skate);
+    showThumb('t-sring', 't-sknob', touch.stick);
+    $('t-sknob').classList.toggle('load', touch.slapLoading);
   }
   function touchInput(inp) {
-    if (tc.move) {
-      const dx = tc.move.x - tc.move.x0, dy = tc.move.y - tc.move.y0, d = Math.hypot(dx, dy);
-      if (d > 8) { const f = Math.min(1, d / 44); inp.mx = dx / d * f; inp.mz = dy / d * f; }
+    if (touch.skate) {
+      const dx = touch.skate.x - touch.skate.x0, dy = touch.skate.y - touch.skate.y0, d = Math.hypot(dx, dy);
+      if (d > 8) { const push = Math.min(1, d / 44); inp.mx = dx / d * push; inp.mz = dy / d * push; }
     }
-    if (tc.aimT > 0) { inp.ax = tc.aimX; inp.az = tc.aimZ; }
-    else if (tc.stick) {
-      const dx = tc.stick.x - tc.stick.x0, dy = tc.stick.y - tc.stick.y0;
-      if (Math.hypot(dx, dy) > 6) { inp.ax = dx * TPX; inp.az = dy * TPX; }
+    if (touch.aimLeft > 0) { inp.ax = touch.aimX; inp.az = touch.aimZ; }
+    else if (touch.stick) {
+      const dx = touch.stick.x - touch.stick.x0, dy = touch.stick.y - touch.stick.y0;
+      if (Math.hypot(dx, dy) > 6) { inp.ax = dx * BLADE_PER_PX; inp.az = dy * BLADE_PER_PX; }
     }
-    if (tc.hold || tc.a) { inp.shoot = true; inp.deflect = true; }
-    if (tc.b) inp.pass = true;
-  }
-  // (the browser's right-click menu is blocked by a small script at the top of index.html. Firefox
-  // still opens it for Shift + right click whatever a page does, so the game has no Shift key.)
-
-  // Mouse position in rink coordinates (inverse projection)
-  function mouseWorld() {
-    if (mouse.x < 0) return null;
-    const z = zTop + (mouse.y - 20) / ZY;
-    return { x: camX + (mouse.x - 160) / SC(z), z };
+    if (touch.buttonHeld || touch.slapLoading || touch.pressLeft > 0) inp.shoot = true;
   }
   function readInput() {
     const k = c => keys.has(c);
     const inp = {
       mx: (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0),
       mz: (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0),
-      ax: 0, az: 0, shoot: mouse.left, pass: mouse.right || k('KeyE') || k('Space'), deke: false, deflect: mouse.left,
+      ax: 0, az: 0, shoot: mouse.left, deke: false,
     };
     const me = lastView && mySlot >= 0 ? lastView.p[mySlot] : null;
     const mw = mouseWorld();
@@ -1450,8 +1488,7 @@
       if (Math.hypot(rx, rz) > 0.3) { inp.ax = rx * 12; inp.az = rz * 12; }
       const b = i => gp.buttons[i] && gp.buttons[i].pressed;
       if (b(14)) inp.mx = -1; if (b(15)) inp.mx = 1; if (b(12)) inp.mz = -1; if (b(13)) inp.mz = 1;
-      if (b(7) || b(2)) { inp.shoot = true; inp.deflect = true; }
-      if (b(5) || b(0)) inp.pass = true;
+      if (b(7) || b(2) || b(0)) inp.shoot = true;   // RT, X or A: the button
       if (b(9) && !padStart) toggleMenu(); padStart = b(9);
     }
     touchInput(inp);
@@ -1547,7 +1584,7 @@
     if (live()) { if (go) { tone('square', 1320, 0, 0.5, 0.07); tone('square', 660, 0, 0.5, 0.05); cheer(0.5); } else tone('square', 660, 0, 0.16, 0.07); }
   }
   intro.el.addEventListener('pointerdown', e => { if (e.button === 0) skipIntro(); });
-  addEventListener('keydown', e => { if (screen === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); skipIntro(); } });
+  addEventListener('keydown', e => { if (screen === 'intro' && e.code === 'Enter') { e.preventDefault(); skipIntro(); } });
 
   function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; stopHost(); if (netBeat) { netBeat = ''; intro.cd.innerHTML = ''; } }
 

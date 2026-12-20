@@ -19,7 +19,7 @@ function trial(hold, zFromGoal) {
   return 'miss';
 }
 const N = 400;
-for (const [name, hold, d] of [['slot wrist (defender)', 0.05, 55], ['slot slap 0.6s (def)', 0.6, 55], ['blue line slap (def)', 1.1, 92]]) {
+for (const [name, hold, d] of [['slot wrist (defender)', 0.25, 55], ['slot slap 0.8s (def)', 0.8, 55], ['blue line slap (def)', 1.1, 92]]) {
   const r = { goal: 0, save: 0, miss: 0, hit: 0, lost: 0 };
   for (let i = 0; i < N; i++) r[trial(hold, d)]++;
   console.log(name.padEnd(22), Object.entries(r).map(([k, v]) => k + ' ' + Math.round(100 * v / N) + '%').join('  '));

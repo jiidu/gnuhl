@@ -160,3 +160,43 @@ test('game.js has no two functions with the same name (a later one silently repl
   const dup = names.filter((n, i) => names.indexOf(n) !== i);
   assert.deepStrictEqual(dup, []);
 });
+
+test('one button: a short tap passes, a little longer shoots (or saucers to a teammate it is aimed at), a long hold is a slapshot', () => {
+  const press = (frames, aimAtMate) => {
+    const s = Sim.createState(); s.phase = 'play';
+    const me = s.players[0], mate = s.players[1];
+    me.bot = false; me.x = 75; me.z = 150; mate.x = 75; mate.z = 100; s.puck.owner = 0;
+    s.players[2].x = 20; s.players[2].z = 280; s.players[3].x = 130; s.players[3].z = 280;
+    const aim = aimAtMate ? { ax: 0, az: -40 } : { ax: 30, az: -10 };
+    for (let f = 0; f < frames + 2; f++) {
+      Sim.step(s, s.players.map(p => (p.i === 0 ? Object.assign({ mx: 0, mz: 0, shoot: f < frames }, aim) : Sim.EMPTY)), DT);
+      const e = s.events.find(x => ['pass', 'saucer', 'wrist', 'slap'].includes(x.t));
+      if (e) return e.t;
+      s.events.length = 0;
+    }
+    return 'none';
+  };
+  assert.strictEqual(press(4, false), 'pass');
+  assert.strictEqual(press(16, false), 'wrist');
+  assert.strictEqual(press(16, true), 'saucer');
+  assert.strictEqual(press(40, false), 'slap');
+});
+
+test('a body check needs a sprint into the man or a head-on crash; a plain bump is not a hit', () => {
+  const crash = (sprint, headOn) => {
+    const s = Sim.createState(); s.phase = 'play';
+    const a = s.players[0], b = s.players[2];
+    a.bot = false; b.bot = false; a.x = 75; a.z = 150; b.x = 75; b.z = 132;
+    s.players[1].x = 20; s.players[1].z = 280; s.players[3].x = 130; s.players[3].z = 280; s.puck.owner = -1; s.puck.x = 140; s.puck.z = 20;
+    a.vz = -54; b.vz = headOn ? 50 : 0;
+    for (let f = 0; f < 40; f++) {
+      Sim.step(s, s.players.map(p => p.i === 0 ? { mx: 0, mz: -1, shoot: sprint } : p.i === 2 && headOn ? { mx: 0, mz: 1 } : Sim.EMPTY), DT);
+      if (s.events.some(e => e.t === 'hit')) return true;
+      s.events.length = 0;
+    }
+    return false;
+  };
+  assert.strictEqual(crash(false, false), false);
+  assert.strictEqual(crash(true, false), true);
+  assert.strictEqual(crash(false, true), true);
+});
