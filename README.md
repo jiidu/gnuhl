@@ -70,15 +70,15 @@ someone else host.
 |---|---|
 | **WASD / arrows** | Skate. Skate hard into an opponent to hit him: the faster, the harder. |
 | **Mouse** | Move the stick; the puck follows the blade. A quick sweep is a deke. |
-| **Left button** | With the puck: tap = wrist shot, hold = slapshot. Defending: stick swing (poke check). Teammate has it: call for a pass. |
-| **Right button / E / Space** | With the puck: tap = pass, hold = saucer pass. Defending: stick on the ice. Teammate has it: hold = call for a shot (tip-in). |
+| **Left button** | With the puck: tap = wrist shot, hold = slapshot. Without it: tap = poke check (or call for a pass when a teammate has it), hold = sprint while you have stamina. |
+| **Right button** | With the puck: tap = pass, hold = saucer pass. Defending: stick on the ice. Teammate has it: hold = call for a shot (tip-in). |
 | **Enter / click** | Skip a goal replay. |
 | **Esc** | Menu. |
 | **Gamepad** | Left stick skates, right stick moves the stick, RT / RB = left / right button. |
 
 **Touch screens** (work in progress): hold the phone sideways. Left thumb anywhere on the left half
 skates. Right thumb on the right half moves the stick: flick towards the goal for a wrist shot, pull
-back first and then flick for a slapshot. **A** = left button, **B** = right button, **II** = pause.
+back first and then flick for a slapshot. **A** = left button (hold to sprint), **B** = right button, **II** = pause.
 
 **Scoring.** A plain shot the goalie sees is nearly always saved. Goals come from a dangle (deke the
 goalie and shoot where he left), a tip-in, a one-timer off a cross-ice pass, or a shot through a

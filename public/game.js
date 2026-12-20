@@ -687,6 +687,8 @@
       if (fd.bruise) { ctx.fillStyle = '#6c3c8c'; for (const [c, r] of [[7, 6], [7, 7], [8, 7], [9, 7]]) ctx.fillRect(fxp(c), sy0 + r, 1, 1); }
     }
     if (!back) drawStick();
+    // Sprint: short streaks behind the skates
+    if (p[19] && speed > 40) { ctx.fillStyle = '#c4d4e8'; for (let k = 0; k < 2; k++) ctx.fillRect(px - Math.round(fx * 14) - 6 + k * 8, py - 2 - k * 3, 5, 1); }
     // Speed lines while lunging into a check
     if (p[9]) { ctx.fillStyle = '#9c9ca8'; for (let k = 0; k < 3; k++) ctx.fillRect(px - Math.round(fx * 16) - 4 + k * 4, sy0 + 10 + k * 6, 6, 1); }
     // Meters: shot power, check charge
@@ -1270,7 +1272,14 @@
     show('menu');
   }
 
+  const stamEl = $('stamina'), stamFill = $('stamina-fill');
   function updateHud(v, dt) {
+    const meP = mySlot >= 0 && mode !== 'attract' ? v.p[mySlot] : null;
+    stamEl.hidden = !meP;
+    if (meP) {
+      const st = meP[18] ?? 1, pct = Math.round(st * 50) * 2;
+      if (cache.stam !== pct) { cache.stam = pct; stamFill.style.width = pct + '%'; stamFill.className = st < 0.25 ? 'low' : meP[19] ? 'on' : ''; }
+    }
     setText(hud.home, 'h', String(v.sc[0])); setText(hud.away, 'a', String(v.sc[1]));
     const c = Math.floor(v.c), mm = (c / 60) | 0, ss = c % 60;
     setText(hud.clock, 'c', mm + ':' + String(ss).padStart(2, '0'));
@@ -1296,14 +1305,14 @@
   }
 
   // ---------------- Controls ----------------
-  // Keyboard: skating, E / Space = right button. Mouse: stick (move), shoot/tip-in/poke (left), pass/stick down (right).
+  // Keyboard: skating only. Mouse: stick (move), left = shoot / poke / call for a pass, held without the puck = sprint,
+  // right = pass / stick on the ice / call for a shot. The same two buttons on a gamepad and on a touch screen.
   const keys = new Set(), latch = new Set();
   const mouse = { x: -1, y: -1, left: false, right: false, inside: false };
   addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Enter') e.target.dispatchEvent(new Event('submit-enter')); return; }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Escape') { toggleMenu(); return; }
-    if ((e.code === 'KeyE' || e.code === 'Space') && !keys.has(e.code) && screen === '') latch.add('pass');
     keys.add(e.code);
   });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -1437,7 +1446,7 @@
     const inp = {
       mx: (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0),
       mz: (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0),
-      ax: 0, az: 0, shoot: mouse.left, pass: mouse.right || k('KeyE') || k('Space'), deke: false, deflect: mouse.left,
+      ax: 0, az: 0, shoot: mouse.left, pass: mouse.right, deke: false, deflect: mouse.left,
     };
     const me = lastView && mySlot >= 0 ? lastView.p[mySlot] : null;
     const mw = mouseWorld();
@@ -1547,7 +1556,7 @@
     if (live()) { if (go) { tone('square', 1320, 0, 0.5, 0.07); tone('square', 660, 0, 0.5, 0.05); cheer(0.5); } else tone('square', 660, 0, 0.16, 0.07); }
   }
   intro.el.addEventListener('pointerdown', e => { if (e.button === 0) skipIntro(); });
-  addEventListener('keydown', e => { if (screen === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); skipIntro(); } });
+  addEventListener('keydown', e => { if (screen === 'intro' && e.code === 'Enter') { e.preventDefault(); skipIntro(); } });
 
   function closeNet() { if (ws) { ws.onclose = null; ws.close(); ws = null; } snaps = []; ping = -1; stopHost(); if (netBeat) { netBeat = ''; intro.cd.innerHTML = ''; } }
 
