@@ -4,6 +4,26 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.13
+
+- **One button for everything** (the left mouse button, A on a touch screen, RT on a gamepad).
+  There is no pass button any more. With the puck, and always aimed by you:
+  - a short tap: a pass along the ice
+  - a little longer: a shot, or a saucer pass when you aim it at a teammate
+  - a long charge: a slapshot
+  The meter above you turns white (pass), yellow (shot) and red (slapshot). Without the puck: a
+  tap is a poke check (or a call for a pass), holding it sprints.
+- The right mouse button and the B touch button are gone. In front of the goal you attack your
+  stick is down for a tip-in by itself, and your bot teammate shoots for it.
+- **Body checks need intent**: sprint into an opponent, or crash into him head-on. Skating into a
+  man without sprinting is only a bump. Bots that go for the hit sprint into the carrier.
+- A teammate's pass is always caught, never tipped, also by a human in front of the net.
+- A one-timer now measures how far across the ice the pass moved the puck to the receiver's
+  blade, so the wider catch of 0.4.12 no longer weakens it. A faked goalie stays out of position
+  a little longer, enough for a shot that takes a moment to release.
+- The touch controls and the body check were rewritten into small, named steps that are easier
+  to read.
+
 ## 0.4.12
 
 - **The same simple buttons for everyone**: move, left button, right button, plus Esc for pause.
