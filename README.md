@@ -67,13 +67,18 @@ someone else host.
 
 | | |
 |---|---|
-| **WASD / arrows** | Skate. **Shift** sprints while you have stamina. |
+| **WASD / arrows** | Skate. **Space** sprints while you have stamina. |
 | **Mouse** | Move the stick; the puck follows the blade. A quick sweep is a deke. |
 | **Left button** | With the puck: tap = wrist shot, hold = slapshot. Defending: hold = body check. Teammate has it: call for a pass. |
-| **Right button / Space** | With the puck: tap = pass, hold = saucer pass. Defending: stick on the ice. Teammate has it: hold = call for a shot (tip-in). |
+| **Right button / E** | With the puck: tap = pass, hold = saucer pass. Defending: stick on the ice. Teammate has it: hold = call for a shot (tip-in). |
 | **Enter / click** | Skip a goal replay. |
 | **Esc** | Menu. |
 | **Gamepad** | Left stick skates, right stick moves the stick, RT / RB = left / right button, LB sprints. |
+
+**Scoring.** A plain shot the goalie sees is nearly always saved. Goals come from a dangle (deke the
+goalie and shoot where he left), a tip-in, a one-timer off a cross-ice pass, or a shot through a
+screen in front of him. Your bot teammate goes to the blue line when you carry the puck in: pass it
+back, go to the net and hold the right button for the tip.
 
 ## Features
 
