@@ -4,6 +4,14 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.14
+
+- Fixed: the game did not run at all in 0.4.13. Rewriting the touch controls had also removed
+  the function that turns the mouse position into a spot on the rink, so the game stopped on its
+  very first frame.
+- A new automated check starts game.js in a stand-in browser and runs two seconds of frames, so a
+  mistake like this fails `npm test` before it reaches the game.
+
 ## 0.4.13
 
 - **One button for everything** (the left mouse button, A on a touch screen, RT on a gamepad).
