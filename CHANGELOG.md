@@ -4,6 +4,36 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.9
+
+- Firefox no longer opens its right-click menu in the middle of play. Firefox always opens it for
+  Shift + right click, whatever a page does, so **sprint moved from Shift to Space**, and the
+  keyboard key for the right mouse button moved from Space to **E**.
+- Goals need skill now. A plain shot the goalie sees goes in about 1 time in 20, a long one even
+  less. A goal comes from one of four things, and they stack:
+  - a **dangle**: deke the goalie and shoot where he left (about 6 in 10 go in)
+  - a **tip-in** off a teammate's shot
+  - a **one-timer**: shoot right as a pass arrives; the further across the ice the pass came, the
+    better. Hold the left button as the pass arrives to load a one-timer slapshot.
+  - a **screen**: a teammate standing in front of the goalie, in the shot's path. The shot goes
+    through him unless his stick is down for a tip.
+  A goalie who never got a look at the puck still gets a last scramble at the goal line.
+  The goal banner says how it went in: DANGLED THE GOALIE, ONE-TIMER, THROUGH THE SCREEN, TIP-IN.
+- A slower game: skating, passes and shots are all a little slower (top speed 64 → 54).
+- Bots play like a team. Two bots in the attacking zone run set plays: the cross-ice one-timer,
+  the point shot with a man in front, the give-and-go, the pass-out from behind the goal line and
+  the drive to the net with a deke. They pass under pressure, one-time passes at once, and dangle the
+  goalie in close.
+- A bot teammate supports a human: when you carry the puck into the zone it waits at the blue line
+  for your pass. Go to the net and hold the right button: it shoots for your stick. Take the puck
+  below the goal line and it comes into the slot for the pass-out.
+- Bots win the puck back: they poke-check, both chase a carrier deep in their own zone, and a bot
+  no longer leaves the puck to a human teammate who happens to be a little closer. A bot teammate
+  wins the puck about three times as often as before.
+- Bots skate to a spot and stop there instead of circling around it.
+- A calmer theme: soft pad chords, a round bass, a light beat and a short tune every other line,
+  in place of the brass, power chords and toms.
+
 ## 0.4.8
 
 - Goal replays have their own tense music: a pulsing low ostinato over a pedal D, a heartbeat

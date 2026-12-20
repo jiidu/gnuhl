@@ -100,20 +100,43 @@ test('online rooms hold every faceoff for the 3-2-1 and tell the clients how lon
   assert.strictEqual(Sim.createState().phaseT, 1.2);     // the browser's own games count on their own
 });
 
-test('a bot with the puck and an open lane in the slot shoots instead of circling', () => {
-  let shot = 0;
+test('a bot with the puck in the slot makes a play (shot, deke or pass) within 3 s instead of circling', () => {
+  let made = 0;
   for (let n = 0; n < 50; n++) {
     const s = Sim.createState(); s.phase = 'play';
     const p = s.players[0], G = Sim.GOALS[p.team];
     for (const o of s.players) if (o.team !== p.team) { o.x = 20; o.z = Sim.L / 2; }
     p.x = Sim.MID + 8; p.z = G.z + G.dir * 45; p.fx = 0; p.fz = -G.dir; s.puck.owner = 0;
-    for (let f = 0; f < 60; f++) {
-      Sim.step(s, s.players.map(q => (q.i === 0 ? Sim.botInput(s, 0) : Sim.EMPTY)), DT);
-      if (s.events.some(e => e.t === 'wrist' || e.t === 'slap')) { shot++; break; }
+    for (let f = 0; f < 180; f++) {
+      Sim.step(s, s.players.map(q => (q.team === 0 ? Sim.botInput(s, q.i) : Sim.EMPTY)), DT);
+      if (s.events.some(e => (e.t === 'wrist' || e.t === 'slap' || e.t === 'deke' || e.t === 'pass' || e.t === 'saucer') && e.p === 0)) { made++; break; }
       s.events.length = 0;
     }
   }
-  assert.ok(shot >= 45, 'shots within a second: ' + shot + '/50');
+  assert.ok(made >= 45, 'plays within 3 s: ' + made + '/50');
+});
+
+test('a plain shot the goalie sees is nearly always saved; a deke, a tip or a one-timer beats him far more often', () => {
+  const rate = (setup, N = 600) => {
+    let goals = 0;
+    for (let n = 0; n < N; n++) {
+      const s = Sim.createState(); s.phase = 'play';
+      const G = Sim.GOALS[0], g = s.goalies[0], pk = s.puck;
+      Object.assign(pk, { x: Sim.MID + (Math.random() < 0.5 ? -6 : 6), z: G.z + 6, vx: 0, vz: -200, shooter: 0, shotT: 0.1, kind: 'wrist', hz0: G.z + 45, hx0: Sim.MID, oneT: 0, deflected: false });
+      s.players.forEach(q => { q.x = 20; q.z = 200 + q.i * 10; });
+      setup(s, g, pk);
+      g.pose = 3;
+      for (let f = 0; f < 30 && s.phase === 'play'; f++) { Sim.step(s, s.players.map(() => Sim.EMPTY), DT); if (s.events.some(e => e.t === 'goal')) { goals++; break; } s.events.length = 0; }
+    }
+    return goals / N;
+  };
+  const clean = rate(() => {});
+  const dangle = rate((s, g) => { g.fakeT = 0.3; g.fakeX = g.x; });
+  const tip = rate((s, g, pk) => { pk.deflected = true; });
+  const oneT = rate((s, g, pk) => { pk.oneT = 1; });
+  const screen = rate(s => { const q = s.players[1]; q.x = Sim.MID; q.z = Sim.GOALS[0].z + 16; });
+  assert.ok(clean < 0.12, 'clean shot goal rate ' + clean);
+  for (const [name, r] of [['dangle', dangle], ['tip', tip], ['one-timer', oneT], ['screen', screen]]) assert.ok(r > clean + 0.2, name + ' ' + r + ' vs clean ' + clean);
 });
 
 test('bots have animal names in the snapshot; online rooms take a break after a game', () => {
