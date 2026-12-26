@@ -40,7 +40,7 @@ Open **http://localhost:3000**.
 
 **My player** on the title screen is your own character: gnu, human or penguin, the colour of the skin,
 fur or feathers, the stick, the tape on its blade, the number and the name. It is remembered in the
-browser. In multiplayer the others see your name, but the look only shows on your own screen for now.
+browser. In multiplayer the others see it too.
 
 `npm run build` makes a single-file version, `dist/gnuhl.html`, that works without a server (bots only).
 Teams use real city names with made-up nicknames and their colours only. GnuHL is not affiliated
@@ -175,7 +175,6 @@ the server's name, version and player counts as JSON.
 
 ## Known limitations
 
-- In multiplayer the others do not see how you have customized your player.
 - No client-side prediction yet, so online play is laggy on a high ping.
 - A hosted game ends when the host closes the tab, and the host runs the game, so the game is
   only as fair and as steady as the host's browser.

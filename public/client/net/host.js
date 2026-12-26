@@ -6,8 +6,10 @@ import * as Sim from '../../sim.js';
 import { $, escapeHtml } from '../dom.js';
 import { banner, toast } from '../hud.js';
 import { takeInput } from '../input/input.js';
+import { useLooks } from '../looks.js';
 import { hideScreens } from '../menus/screens.js';
 import { leaveGame, setUpGame, useDefaultRules } from '../modes.js';
+import { lookToSend } from '../own-player.js';
 import { advanceSimulation, dropUnplayedTime } from '../simulation.js';
 import { game } from '../state.js';
 import { closeNet } from './online.js';
@@ -45,7 +47,7 @@ export function startHost(playerName, gameName, password) {
   host.name = gameName;
   host.password = password;
   host.code = '';
-  host.me = { name: playerName, slot: -1, send() {}, isOpen: () => true };
+  host.me = { name: playerName, look: lookToSend(), slot: -1, send() {}, isOpen: () => true };
   Room.join(host.room, host.me, MAX_SPECTATORS);
   const query = new URLSearchParams({
     name: gameName,
@@ -193,6 +195,7 @@ function welcomePeer(peer, hello) {
   const isOpen = () => peer.channel.readyState === 'open';
   const client = {
     name: Room.cleanName(hello.name, host.room.clients.size + 1),
+    look: hello.look,
     slot: -1,
     isOpen,
     send(text) {
@@ -207,6 +210,7 @@ function welcomePeer(peer, hello) {
     return;
   }
   peer.client = client;
+  useLooks(Room.looksOf(host.room));
   host.nextInfoAt = 0;
   client.send(Room.welcomeMessage(host.room, client, { server: host.name }));
   toast(client.name.toUpperCase() + (slot >= 0 ? ' JOINED' : ' IS WATCHING'));
@@ -227,6 +231,7 @@ function dropPeer(peer) {
     return;
   }
   const replacement = Room.leave(host.room, peer.client);
+  useLooks(Room.looksOf(host.room));
   if (game.mode === 'host') {
     const news = replacement ? ` · ${replacement.name.toUpperCase()} PLAYS` : '';
     toast(`${peer.client.name.toUpperCase()} LEFT${news}`);

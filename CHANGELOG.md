@@ -4,6 +4,13 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.19
+
+- The others see your customized player in multiplayer: character, colours, stick, tape and number.
+  A server must be updated for this; an older one still works, but does not pass the looks on.
+- New, more exciting theme music for the menus and stoppages: a pulsing bass and a heartbeat that
+  build up to a horn tune.
+
 ## 0.4.18
 
 - **Story**: win the Golden Horn. Eight games against better and better teams. Your progress is

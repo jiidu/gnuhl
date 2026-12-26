@@ -1,13 +1,15 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// Draws the sticks. The player's own stick and the tape on its blade have the colours he has chosen.
+// Draws the sticks. A customized player's stick and the tape on its blade have the colours he has
+// chosen.
 import { COLORS } from '../colors.js';
-import { STICKS, TAPES, ownLook } from '../own-player.js';
+import { STICKS, TAPES } from '../own-player.js';
 import { toScreenX, toScreenY } from './camera.js';
 import { drawLine, fillBox } from './pixels.js';
 
-export function stickColors(isOwn) {
-  const stick = STICKS[isOwn ? ownLook.stick : 0];
-  const tape = TAPES[isOwn ? ownLook.tape : 0];
+// look: see look.js, or null for the usual stick
+export function stickColors(look) {
+  const stick = STICKS[look?.stick ?? 0];
+  const tape = TAPES[look?.tape ?? 0];
   return { shaft: stick.color, shaftShade: stick.shade, tape: tape.color, tapeShade: tape.shade };
 }
 

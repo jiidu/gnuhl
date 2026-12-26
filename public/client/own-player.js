@@ -1,13 +1,9 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // What the player's own character looks like. It is remembered in this browser.
+import { cleanLook, isValidSetting } from '../look.js';
 import { cleanName } from '../room.js';
 import { mix } from './colors.js';
 import { load, save } from './storage.js';
-
-export const TEAMS_OWN = 'team'; // the same character as the rest of the team
-export const CHARACTER_CHOICES = [TEAMS_OWN, 'gnu', 'human', 'penguin'];
-export const TONE_COUNT = 6; // every character has this many skin, fur or feather colours
-export const MAX_NUMBER = 99;
 
 const withShade = ([name, color]) => ({ name, color, shade: mix(color, '#000000', 0.38) });
 
@@ -33,47 +29,29 @@ export const TAPES = [
   ['PINK', '#f060a8'],
 ].map(withShade);
 
-const DEFAULTS = {
-  name: '', // '' = a random animal
-  character: TEAMS_OWN,
-  tone: null, // an index in the character's tones, or null for the usual one
-  stick: 0, // an index in STICKS
-  tape: 0, // an index in TAPES
-  number: 19,
-};
-
-const isIndex = (value, length) => Number.isInteger(value) && value >= 0 && value < length;
-
-const IS_VALID = {
-  name: (value) => typeof value === 'string' && (value === '' || cleanName(value) === value),
-  character: (value) => CHARACTER_CHOICES.includes(value),
-  tone: (value) => value === null || isIndex(value, TONE_COUNT),
-  stick: (value) => isIndex(value, STICKS.length),
-  tape: (value) => isIndex(value, TAPES.length),
-  number: (value) => Number.isInteger(value) && value >= 1 && value <= MAX_NUMBER,
-};
-
-// Every setting that is missing or not possible gets its default
-function repair(saved) {
-  const repaired = { ...DEFAULTS };
-  for (const key of Object.keys(DEFAULTS)) {
-    if (saved && IS_VALID[key](saved[key])) {
-      repaired[key] = saved[key];
-    }
-  }
-  return repaired;
-}
-
 const STORAGE_KEY = 'player';
 
-export const ownLook = repair(load(STORAGE_KEY));
+const isCleanName = (value) =>
+  typeof value === 'string' && (value === '' || cleanName(value) === value);
+
+function readSaved() {
+  const saved = load(STORAGE_KEY);
+  const name = isCleanName(saved?.name) ? saved.name : ''; // '' = a random animal
+  return { name, ...cleanLook(saved) };
+}
+
+export const ownLook = readSaved();
 
 // Settings that are not possible are left as they were
 export function changeOwnLook(changes) {
   for (const [key, value] of Object.entries(changes)) {
-    if (IS_VALID[key](value)) {
+    const isValid = key === 'name' ? isCleanName(value) : isValidSetting(key, value);
+    if (isValid) {
       ownLook[key] = value;
     }
   }
   save(STORAGE_KEY, ownLook);
 }
+
+// The part of it that the others in an online game get; the name goes there on its own
+export const lookToSend = () => cleanLook(ownLook);
