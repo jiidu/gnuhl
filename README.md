@@ -9,11 +9,13 @@
 > Touch controls for phones and tablets are a work in progress: you can play, but it is not the
 > best experience yet.
 
-**Open source hockey.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
+**Open source hockey by JP Hakoluoto.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
 First to three goals wins. The game is about the feel: beautiful goals, dekes, saucer passes, tip-ins,
 big saves and bone-crushing hits. The players are gnus in six fur colours ("Players: humans" on the
 title screen switches to human players), and penguins play for the teams with a bird or wings in their
 name or logo, like the Pittsburgh Tux. Goalies are AI-controlled and empty slots are filled with bots.
+
+More games by me: [Jiidu Games](https://jiidu.github.io/games/).
 
 <p align="center"><img src="docs/gameplay.png" width="60%" alt="Gameplay: gnus on the ice in GnuTV"> <img src="docs/title.png" width="35%" alt="Title screen"></p>
 

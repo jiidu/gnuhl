@@ -24,7 +24,60 @@
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="img/icon.png" />
-    <title>GnuHL – 2v2 prototype</title>
+    <title>GnuHL – Free Browser Hockey Game by JP Hakoluoto</title>
+    <meta
+      name="description"
+      content="GnuHL is a free, open source hockey game by JP Hakoluoto: slow, heavy and violent 2-on-2 hockey in your browser, in 16-bit pixel art."
+    />
+    <meta name="author" content="JP Hakoluoto" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://jiidu.github.io/gnuhl/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GnuHL" />
+    <meta property="og:title" content="GnuHL – Free Browser Hockey Game by JP Hakoluoto" />
+    <meta
+      property="og:description"
+      content="GnuHL is a free, open source hockey game by JP Hakoluoto: slow, heavy and violent 2-on-2 hockey in your browser, in 16-bit pixel art."
+    />
+    <meta property="og:url" content="https://jiidu.github.io/gnuhl/" />
+    <meta property="og:image" content="https://jiidu.github.io/games/img/gnuhl.webp" />
+    <meta property="og:image:width" content="960" />
+    <meta property="og:image:height" content="669" />
+    <meta
+      property="og:image:alt"
+      content="Pixel-art hockey in GnuHL: a face-off in front of the net"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": ["VideoGame", "WebApplication"],
+        "name": "GnuHL",
+        "url": "https://jiidu.github.io/gnuhl/",
+        "image": "https://jiidu.github.io/games/img/gnuhl.webp",
+        "description": "GnuHL is a free, open source hockey game by JP Hakoluoto: slow, heavy and violent 2-on-2 hockey in your browser, in 16-bit pixel art.",
+        "genre": ["Sports", "Ice hockey"],
+        "applicationCategory": "GameApplication",
+        "gamePlatform": "Web browser",
+        "operatingSystem": "Any",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR"
+        },
+        "author": {
+          "@type": "Person",
+          "@id": "https://jiidu.github.io/games/#author",
+          "name": "JP Hakoluoto",
+          "url": "https://jiidu.github.io/games/",
+          "sameAs": ["https://github.com/jiidu"]
+        },
+        "sameAs": "https://github.com/jiidu/gnuhl",
+        "inLanguage": "en",
+        "playMode": ["SinglePlayer", "MultiPlayer"]
+      }
+    </script>
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"
@@ -415,6 +468,10 @@
         color: var(--silver);
         font-size: 8px;
         text-align: center;
+      }
+      .credit a {
+        color: inherit;
+        white-space: nowrap;
       }
       .win {
         background: linear-gradient(var(--navy2), var(--navy));
@@ -1493,7 +1550,10 @@
           </div>
           <div class="credit">
             GNUHL <span class="ver">v0.1.0</span> · © 2026 JP HAKOLUOTO · FREE SOFTWARE (GPLv3+) ·
-            NO WARRANTY
+            NO WARRANTY ·
+            <a href="https://jiidu.github.io/games/" target="_blank" rel="noopener"
+              >MORE GAMES BY ME</a
+            >
           </div>
         </div>
       </div>
