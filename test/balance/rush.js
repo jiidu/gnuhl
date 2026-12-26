@@ -1,7 +1,7 @@
 // A human rushes up the ice with the puck against two bots: how often he reaches the slot.
 import * as Sim from '../../public/sim.js';
 let reached = 0;
-let N = 200;
+const N = 200;
 for (let r = 0; r < N; r++) {
   const t = Sim.createState();
   t.phase = 'play';

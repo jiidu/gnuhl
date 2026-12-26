@@ -3,7 +3,7 @@
 import * as Sim from '../../public/sim.js';
 const s = Sim.createState();
 const c = {};
-let mins = 10;
+const mins = 10;
 for (let f = 0; f < 60 * 60 * mins; f++) {
   Sim.step(
     s,
@@ -24,7 +24,7 @@ console.log(
   ((c.steal || 0) / mins).toFixed(1),
 );
 let tot = 0;
-let n = 40;
+const n = 40;
 for (let r = 0; r < n; r++) {
   const t = Sim.createState();
   t.phase = 'play';

@@ -22,7 +22,7 @@ function trial(deke) {
   const seq = deke ? 18 : 2;
   for (; f < seq + 140; f++) {
     let ax;
-    let az = -10;
+    const az = -10;
     if (deke && f < seq) {
       ax = (f < 8 ? -side : side) * 14;
     } else {

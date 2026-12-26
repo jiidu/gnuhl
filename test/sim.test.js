@@ -226,9 +226,9 @@ test('a plain shot the goalie sees is nearly always saved; a deke, a tip or a on
         shooter: 0,
         shotT: 0.1,
         kind: 'wrist',
-        hz0: G.z + 45,
-        hx0: Sim.MID,
-        oneT: 0,
+        shotFromZ: G.z + 45,
+        shotFromX: Sim.MID,
+        oneTimer: 0,
         deflected: false,
       });
       s.players.forEach((q) => {
@@ -261,7 +261,7 @@ test('a plain shot the goalie sees is nearly always saved; a deke, a tip or a on
     pk.deflected = true;
   });
   const oneT = rate((s, g, pk) => {
-    pk.oneT = 1;
+    pk.oneTimer = 1;
   });
   const screen = rate((s) => {
     const q = s.players[1];

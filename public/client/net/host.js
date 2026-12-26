@@ -8,7 +8,7 @@ import { banner, toast } from '../hud.js';
 import { takeInput } from '../input/input.js';
 import { hideScreens } from '../menus/screens.js';
 import { leaveGame, setUpGame, useDefaultRules } from '../modes.js';
-import { STEP_SECONDS, advanceSimulation, dropUnplayedTime } from '../simulation.js';
+import { advanceSimulation, dropUnplayedTime } from '../simulation.js';
 import { game } from '../state.js';
 import { closeNet } from './online.js';
 import { openPeer, openSignaling, parseMessage, sendJson } from './peer.js';
@@ -285,7 +285,7 @@ const ticker = createTicker(() => advanceHostedGame());
 function stepRoom() {
   // In the background the host's own player stands still: no keys reach a hidden tab
   Room.input(host.room, host.me, takeInput(document.hidden ? {} : hostInput));
-  return Room.step(host.room, STEP_SECONDS);
+  return Room.step(host.room, Sim.STEP_SECONDS);
 }
 
 function advanceHostedGame() {

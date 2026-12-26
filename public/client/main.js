@@ -21,7 +21,7 @@ import { advanceHostFrame, host } from './net/host.js';
 import { sendInput } from './net/online.js';
 import { receivedView } from './net/snapshots.js';
 import { initReplay, recordFrame, replayView } from './replay.js';
-import { STEP_SECONDS, advanceSimulation, simulationView } from './simulation.js';
+import { advanceSimulation, simulationView } from './simulation.js';
 import { game, isNetGame } from './state.js';
 import { applyTeams, chosenTeams } from './teams.js';
 
@@ -35,7 +35,7 @@ function stepLocalGame(input) {
   const inputs = game.state.players.map(({ i: slot }) =>
     slot === game.mySlot ? takeInput(input) : Sim.botInput(game.state, slot),
   );
-  Sim.step(game.state, inputs, STEP_SECONDS);
+  Sim.step(game.state, inputs, Sim.STEP_SECONDS);
   const { events } = game.state;
   game.state.events = [];
   return events;

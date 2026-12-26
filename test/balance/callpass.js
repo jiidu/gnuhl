@@ -1,7 +1,7 @@
 // A human calls for the puck from a bot teammate: how often the pass arrives (opponents placed at random).
 import * as Sim from '../../public/sim.js';
 let ok = 0;
-let N = 300;
+const N = 300;
 let tsum = 0;
 for (let r = 0; r < N; r++) {
   const t = Sim.createState();
@@ -16,7 +16,6 @@ for (let r = 0; r < N; r++) {
   mate.z = 120 + Math.random() * 80;
   t.puck.owner = 1;
   let f = 0;
-  let called = false;
   let got = false;
   for (; f < 60 * 4; f++) {
     const press = f === 20;

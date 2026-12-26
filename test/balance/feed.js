@@ -2,7 +2,7 @@
 import * as Sim from '../../public/sim.js';
 let ok = 0;
 let opp = 0;
-let N = 400;
+const N = 400;
 for (let r = 0; r < N; r++) {
   const s = Sim.createState();
   s.phase = 'play';

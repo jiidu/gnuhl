@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // GnuHL – raises the version number everywhere it is kept: package.json, package-lock.json and
-// public/sim.js (which the game and the server read it from).
+// public/sim/version.js (which the game and the server read it from).
 //   npm run version:patch   0.1.0 -> 0.1.1   (fixes and small changes)
 //   npm run version:minor   0.1.3 -> 0.2.0   (new features)
 //   npm run version:major   0.9.0 -> 1.0.0
@@ -40,13 +40,13 @@ if (fs.existsSync(lockFile)) {
   fs.writeFileSync(lockFile, JSON.stringify(lock, null, 2) + '\n');
 }
 
-const simFile = path.join(root, 'public', 'sim.js');
-const sim = fs.readFileSync(simFile, 'utf8');
-const updated = sim.replace(/const VERSION = '[^']*';/, `const VERSION = '${next}';`);
-if (updated === sim) {
-  console.error('VERSION not found in public/sim.js');
+const versionFile = path.join(root, 'public', 'sim', 'version.js');
+const source = fs.readFileSync(versionFile, 'utf8');
+const updated = source.replace(/const VERSION = '[^']*';/, `const VERSION = '${next}';`);
+if (updated === source) {
+  console.error('VERSION not found in public/sim/version.js');
   process.exit(1);
 }
-fs.writeFileSync(simFile, updated);
+fs.writeFileSync(versionFile, updated);
 
 console.log(`GnuHL ${major}.${minor}.${patch} -> ${next}. Add a line to CHANGELOG.md.`);
