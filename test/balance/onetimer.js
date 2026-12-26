@@ -1,5 +1,5 @@
 // Cross-ice pass and a quick shot, against carrying the same puck to the same spot and shooting.
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 function trial(oneTimer) {
   const s = Sim.createState();
   s.phase = 'play';

@@ -1,5 +1,5 @@
 // Shooting from the slot and the blue line with a bot defender in the lane: goal, save, block and turnover rates.
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 function trial(hold, zFromGoal) {
   const s = Sim.createState();
   s.phase = 'play';

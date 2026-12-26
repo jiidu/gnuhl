@@ -1,5 +1,5 @@
 // A human passes (a short tap, aimed a little ahead of him) to his bot teammate from random spots, opponents playing: how often the bot catches it.
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 let ok = 0;
 let opp = 0;
 let N = 400;

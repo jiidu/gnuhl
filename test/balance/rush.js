@@ -1,5 +1,5 @@
 // A human rushes up the ice with the puck against two bots: how often he reaches the slot.
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 let reached = 0;
 let N = 200;
 for (let r = 0; r < N; r++) {

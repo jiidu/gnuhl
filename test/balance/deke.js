@@ -1,5 +1,5 @@
 // A quick forehand-backhand deke before shooting, against a plain wrist shot: how often the goalie bites and the shot goes in.
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 function trial(deke) {
   const s = Sim.createState();
   s.phase = 'play';

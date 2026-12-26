@@ -1,6 +1,6 @@
 // Bot strength: 2 human-like idle players vs 2 bots is not meaningful, so measure
 // (a) goals per minute in bot-vs-bot, (b) how fast a bot steals from a slow human carrier.
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 const s = Sim.createState();
 const c = {};
 let mins = 10;

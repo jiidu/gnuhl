@@ -1,5 +1,5 @@
 // A human calls for the puck from a bot teammate: how often the pass arrives (opponents placed at random).
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 let ok = 0;
 let N = 300;
 let tsum = 0;

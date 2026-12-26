@@ -1,7 +1,7 @@
 // The human stands in front of the net with the stick down (right button held); his bot teammate has
 // the puck at the blue line. How often the bot shoots for the tip, and how often it goes in.
 // Then the human carries the puck in: how often the bot is at the point to take a pass.
-const Sim = require('../../public/sim.js');
+import * as Sim from '../../public/sim.js';
 const N = 300;
 const r = { shot: 0, tip: 0, goal: 0 };
 for (let n = 0; n < N; n++) {

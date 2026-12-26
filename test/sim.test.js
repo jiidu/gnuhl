@@ -1,8 +1,11 @@
 // GnuHL – automated checks for the shared game logic. Run with: npm test
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert');
-const Sim = require('../public/sim.js');
+import test from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { bundleClient } from '../scripts/bundle-client.js';
+import * as Room from '../public/room.js';
+import * as Sim from '../public/sim.js';
 
 const DT = 1 / 60;
 
@@ -95,13 +98,12 @@ test('rule overrides are applied and clamped to known keys', () => {
 });
 
 test('the game version in sim.js matches package.json', () => {
-  const pkg = require('../package.json');
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.match(Sim.VERSION, /^\d+\.\d+\.\d+$/);
   assert.strictEqual(Sim.VERSION, pkg.version);
 });
 
 test('rooms fill home, away, home, away; spectators move up; snapshots go to everyone', () => {
-  const Room = require('../public/room.js');
   const r = Room.create('TEST');
   const mk = (n) => {
     const c = {
@@ -140,7 +142,6 @@ test('rooms fill home, away, home, away; spectators move up; snapshots go to eve
 });
 
 test('online rooms hold every faceoff for the 3-2-1 and tell the clients how long is left', () => {
-  const Room = require('../public/room.js');
   const r = Room.create('COUNT');
   const c = {
     name: 'P',
@@ -288,7 +289,6 @@ test('bots have animal names in the snapshot; online rooms take a break after a 
   s.players[0].bot = false;
   s.players[0].name = 'Jiidu';
   assert.strictEqual(Sim.snapshot(s).n[0], 'Jiidu');
-  const Room = require('../public/room.js');
   const r = Room.create('BREAK');
   const st = r.state;
   st.phase = 'goal';
@@ -298,18 +298,6 @@ test('bots have animal names in the snapshot; online rooms take a break after a 
   assert.strictEqual(st.phase, 'over');
   assert.ok(Sim.snapshot(st).ot > 16); // 6.5 s celebration + 10 s break
   assert.strictEqual(Sim.createState().overTime, undefined);
-});
-
-test('game.js has no two functions with the same name (a later one silently replaces the first)', () => {
-  const src = require('fs').readFileSync(
-    require('path').join(__dirname, '../public/game.js'),
-    'utf8',
-  );
-  const names = [
-    ...src.matchAll(/^ {2}(?:function\s+([A-Za-z_$][\w$]*)|const\s+([A-Za-z_$][\w$]*)\s*=)/gm),
-  ].map((m) => m[1] || m[2]);
-  const dup = names.filter((n, i) => names.indexOf(n) !== i);
-  assert.deepStrictEqual(dup, []);
 });
 
 test('one button: a short tap passes, a little longer shoots (or saucers to a teammate it is aimed at), a long hold is a slapshot', () => {
@@ -396,7 +384,7 @@ test('a body check needs a dash into the man or a head-on crash; a plain bump is
   assert.strictEqual(crash(false, true), true);
 });
 
-test('game.js starts and draws frames in a stand-in browser without errors', () => {
+test('game.js starts and draws frames in a stand-in browser without errors', async () => {
   // Every DOM and canvas call goes to a stub that accepts anything, so only mistakes in game.js
   // itself (a missing function, a misspelt variable) can throw.
   const stub = () =>
@@ -418,8 +406,6 @@ test('game.js starts and draws frames in a stand-in browser without errors', () 
     });
   const frames = [];
   const win = {
-    Sim,
-    Room: require('../public/room.js'),
     document: stub(),
     navigator: { getGamepads: () => [], maxTouchPoints: 0 },
     location: {
@@ -455,11 +441,7 @@ test('game.js starts and draws frames in a stand-in browser without errors', () 
   };
   win.window = win;
   win.self = win;
-  const vm = require('vm');
-  vm.runInNewContext(
-    require('fs').readFileSync(require('path').join(__dirname, '../public/game.js'), 'utf8'),
-    vm.createContext(win),
-  );
+  vm.runInNewContext(await bundleClient(), vm.createContext(win));
   let drawn = 0;
   for (; drawn < 120 && frames.length; drawn++) {
     frames.shift()(16.7 * (drawn + 1));

@@ -5,15 +5,17 @@
 // Copyright (C) 2026 JP Hakoluoto. GnuHL is free software: GNU GPL version 3 or later,
 // with additional terms under section 7 (see LICENSE, ADDITIONAL-TERMS.md and NOTICE).
 // Works based on GnuHL must keep the attribution "Based on GnuHL by JP Hakoluoto".
-'use strict';
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const readline = require('readline');
-const { WebSocketServer } = require('ws');
-const Sim = require('./public/sim.js');
-const Room = require('./public/room.js');
-const pkg = require('./package.json');
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import * as Sim from './public/sim.js';
+import * as Room from './public/room.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 // ---------- Configuration ----------
 // server.config.json (or the file in $GNUHL_CONFIG) is merged over these defaults.
@@ -33,7 +35,7 @@ const DEFAULTS = {
   publicUrl: '', // e.g. "wss://gnuhl.example.com": set it to show this server in the in-game server list
   serverList: 'https://gnuhl-servers.jp-hakoluoto.workers.dev', // the list servers announce themselves to
 };
-const CONFIG_PATH = process.env.GNUHL_CONFIG || path.join(__dirname, 'server.config.json');
+const CONFIG_PATH = process.env.GNUHL_CONFIG || path.join(ROOT, 'server.config.json');
 let config = { ...DEFAULTS };
 try {
   if (fs.existsSync(CONFIG_PATH)) {
@@ -51,7 +53,7 @@ const rules = Sim.applyRules(config.rules);
 // ---------- Bans (persisted) ----------
 const BANS_PATH = path.isAbsolute(config.bansFile)
   ? config.bansFile
-  : path.join(__dirname, config.bansFile);
+  : path.join(ROOT, config.bansFile);
 let bans = [];
 try {
   if (fs.existsSync(BANS_PATH)) {
@@ -70,7 +72,7 @@ const saveBans = () => {
 const isBanned = (ip) => bans.some((b) => b.ip === ip);
 
 // ---------- HTTP: the game files and a status endpoint ----------
-const PUBLIC = path.join(__dirname, 'public');
+const PUBLIC = path.join(ROOT, 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -112,7 +114,7 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify(status()));
   }
   if (['/LICENSE', '/NOTICE', '/ADDITIONAL-TERMS.md'].includes(url.pathname)) {
-    return fs.readFile(path.join(__dirname, url.pathname.slice(1)), (err, data) => {
+    return fs.readFile(path.join(ROOT, url.pathname.slice(1)), (err, data) => {
       res.writeHead(err ? 404 : 200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end(err ? 'Not found' : data);
     });
