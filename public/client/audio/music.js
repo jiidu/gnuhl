@@ -16,7 +16,6 @@ import {
   playPad,
   playRiser,
   playSnare,
-  playSoftBass,
   playStrings,
   playTimpani,
   playTom,
@@ -30,58 +29,138 @@ const LOOK_AHEAD = 0.25; // seconds of music that are always written ahead
 const stepSeconds = (beatsPerMinute) => 60 / beatsPerMinute / 4;
 
 // ---------------- Theme ----------------
-// A calm, simple theme to hear again and again: soft pad chords in D major, a round bass on
-// the beat, a light kick and hat, and a short four-note tune that comes only every other line.
-// Mostly space and warm low sounds, nothing sharp or busy. 8 bars, then it starts over.
-const THEME_STEP = stepSeconds(92);
-// Chords per bar: D, Bm, G, A | D, Bm, G, D (the root for the bass, then the pad's notes)
-const THEME_ROOTS = [38, 35, 43, 45, 38, 35, 43, 38];
+// The walk through the tunnel before a big game, in D minor. Eight bars of suspense: a pulsing bass
+// and strings, a heartbeat and a few bells in the dark. A riser and a snare roll lead to eight bars
+// where the horns play the tune over the full drums. Then it starts over.
+const THEME_STEP = stepSeconds(118);
+const THEME_BARS = 16;
+const HORNS_ENTER = 8; // the bar where the second half begins
+
+// One chord per bar: the root for the bass, and the notes that the strings run through
+const D_MINOR = { root: 38, notes: [50, 57, 62, 65] };
+const B_FLAT = { root: 34, notes: [50, 58, 62, 65] };
+const C_MAJOR = { root: 36, notes: [48, 55, 60, 64] };
+const F_MAJOR = { root: 41, notes: [48, 57, 60, 65] };
+const G_MINOR = { root: 43, notes: [50, 58, 62, 67] };
+const A_MAJOR = { root: 33, notes: [49, 57, 61, 64] };
 const THEME_CHORDS = [
-  [62, 66, 69],
-  [62, 66, 71],
-  [62, 67, 71],
-  [61, 64, 69],
-  [62, 66, 69],
-  [62, 66, 71],
-  [62, 67, 71],
-  [62, 66, 69],
+  ...[D_MINOR, D_MINOR, B_FLAT, C_MAJOR],
+  ...[D_MINOR, F_MAJOR, G_MINOR, A_MAJOR],
+  ...[D_MINOR, B_FLAT, F_MAJOR, C_MAJOR],
+  ...[G_MINOR, B_FLAT, A_MAJOR, A_MAJOR],
 ];
-// The tune: [step in the bar, note, length in steps]. Only in bars 1-2 and 5-6; the rest is space.
-const THEME_TUNE = [
-  [
-    [0, 66, 4],
-    [4, 69, 4],
-    [8, 71, 8],
-  ],
-  [[0, 69, 16]],
-  [],
-  [],
-  [
-    [0, 66, 4],
-    [4, 69, 4],
+const STRING_PATTERN = [0, 1, 2, 1, 3, 1, 2, 1]; // which note of the chord, eighth by eighth
+
+// Tunes by bar: [step in the bar, note, length in steps]
+const BELL_TUNE = {
+  2: [
+    [0, 77, 6],
     [8, 74, 8],
   ],
-  [[0, 71, 12]],
-  [],
-  [],
-];
+  3: [[0, 76, 12]],
+  6: [
+    [0, 79, 6],
+    [8, 74, 8],
+  ],
+  7: [[0, 73, 12]],
+};
+const HORN_TUNE = {
+  8: [
+    [0, 62, 6],
+    [6, 65, 2],
+    [8, 69, 8],
+  ],
+  9: [
+    [0, 70, 6],
+    [6, 69, 2],
+    [8, 65, 8],
+  ],
+  10: [
+    [0, 69, 6],
+    [6, 67, 2],
+    [8, 65, 8],
+  ],
+  11: [
+    [0, 64, 8],
+    [8, 67, 8],
+  ],
+  12: [
+    [0, 70, 6],
+    [6, 69, 2],
+    [8, 67, 8],
+  ],
+  13: [
+    [0, 65, 8],
+    [8, 70, 8],
+  ],
+  14: [[0, 69, 16]],
+  15: [
+    [0, 73, 6],
+    [8, 69, 6],
+  ],
+};
 
-function playThemeStep(bar, step, start) {
-  if (step === 0) {
-    playPad(start, THEME_CHORDS[bar], THEME_STEP * STEPS_IN_BAR, 0.05);
-  }
-  if (step === 0 || step === 8) {
-    playSoftBass(start, THEME_ROOTS[bar], THEME_STEP * 7);
-    playKick(start, step === 0 ? 0.5 : 0.35);
-  }
-  if (step === 4 || step === 12) {
-    playHat({ start, lowCut: 6000, highCut: 10000, volume: 0.02, duration: 0.06 });
-  }
-  for (const [tuneStep, note, length] of THEME_TUNE[bar]) {
+function playTune(tune, bar, step, play) {
+  for (const [tuneStep, note, length] of tune[bar] ?? []) {
     if (tuneStep === step) {
-      playBell(start, note, THEME_STEP * length * 0.95);
+      play(note, THEME_STEP * length * 0.95);
     }
   }
+}
+
+function playThemeDrums(bar, step, start) {
+  const isFull = bar >= HORNS_ENTER;
+  if (isFull) {
+    if (step === 0 || step === 6 || step === 8) {
+      playKick(start, step === 6 ? 0.5 : 0.8);
+    }
+    if (step === 4 || step === 12) {
+      playSnare(start, 0.5);
+    }
+    if (step % 4 === 2) {
+      playHat({ start, lowCut: 6000, highCut: 10000, volume: 0.03, duration: 0.05 });
+    }
+  } else if (step === 0 || step === 3) {
+    playKick(start, step === 0 ? 0.7 : 0.45); // the heartbeat
+  }
+  if (step === 0 && bar % HORNS_ENTER === 0) {
+    playTimpani(start, 38, 0.9);
+  }
+  // Toms close every fourth bar
+  if (bar % 4 === 3 && step >= 12) {
+    playTom(start, 130 - (step - 12) * 14, 0.5);
+  }
+}
+
+// The last bar before the horns: a riser and a snare roll that grows
+function playBuildUp(step, start) {
+  if (step === 0) {
+    playRiser(start, THEME_STEP * STEPS_IN_BAR);
+  }
+  if (step >= 8) {
+    playSnare(start, 0.12 + (step - 8) * 0.05);
+  }
+}
+
+function playThemeStep(bar, step, start) {
+  const { root, notes } = THEME_CHORDS[bar];
+  if (step % 2 === 0) {
+    const isAccent = step % 8 === 0;
+    playBass(start, root, THEME_STEP * 1.7);
+    const note = notes[STRING_PATTERN[step / 2]];
+    playStrings(start, note, THEME_STEP * 1.6, isAccent ? 1.1 : 0.75);
+  }
+  if (step === 0) {
+    playPad(start, notes.slice(1), THEME_STEP * STEPS_IN_BAR, 0.05);
+  }
+  playThemeDrums(bar, step, start);
+  if (bar === HORNS_ENTER - 1) {
+    playBuildUp(step, start);
+  }
+  playTune(BELL_TUNE, bar, step, (note, seconds) => playBell(start, note, seconds));
+  playTune(HORN_TUNE, bar, step, (note, seconds) =>
+    playHorns(start, [note - 12, note], seconds, 0.1),
+  );
 }
 
 // ---------------- Replay music ----------------
@@ -148,7 +227,7 @@ function playReplayStep(bar, step, start) {
 
 // ---------------- Playing ----------------
 const TRACKS = {
-  theme: { bars: THEME_CHORDS.length, stepLength: THEME_STEP, playStep: playThemeStep },
+  theme: { bars: THEME_BARS, stepLength: THEME_STEP, playStep: playThemeStep },
   replay: { bars: REPLAY_CHORDS.length, stepLength: REPLAY_STEP, playStep: playReplayStep },
 };
 const THEME_VOLUME = 0.26;
@@ -192,7 +271,7 @@ function stopMusic() {
   setTimeout(() => volume.disconnect(), 700);
 }
 
-const MUSIC_SCREENS = ['menu', 'teams', 'pause', 'stats', 'intro'];
+const MUSIC_SCREENS = ['menu', 'story', 'character', 'teams', 'pause', 'stats', 'intro'];
 
 // Music plays in the menus, on the pause screen, in goal replays and in every stoppage. Never
 // while the puck is live.

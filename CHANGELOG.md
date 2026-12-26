@@ -8,6 +8,8 @@ Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
 - The others see your customized player in multiplayer: character, colours, stick, tape and number.
   A server must be updated for this; an older one still works, but does not pass the looks on.
+- New, more exciting theme music for the menus and stoppages: a pulsing bass and a heartbeat that
+  build up to a horn tune.
 
 ## 0.4.18
 

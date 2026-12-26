@@ -134,22 +134,6 @@ export function playBass(start, note, duration) {
   playBetween(oscillator, start, start + duration + 0.02);
 }
 
-// A round bass: a sine with a little triangle on top for definition
-export function playSoftBass(start, note, duration) {
-  const body = makeGain();
-  envelope(body, start, 0.3, duration);
-  const layers = [
-    ['sine', 1],
-    ['triangle', 0.35],
-  ];
-  for (const [wave, volume] of layers) {
-    const oscillator = makeOscillator(wave, noteToFrequency(note));
-    oscillator.connect(makeGain(volume)).connect(body);
-    playBetween(oscillator, start, start + duration + 0.02);
-  }
-  body.connect(output);
-}
-
 // ---- Chords and tunes ----
 
 // A soft eighth-note pulse: two detuned saws through a dark filter
