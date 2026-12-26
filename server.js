@@ -5,82 +5,139 @@
 // Copyright (C) 2026 JP Hakoluoto. GnuHL is free software: GNU GPL version 3 or later,
 // with additional terms under section 7 (see LICENSE, ADDITIONAL-TERMS.md and NOTICE).
 // Works based on GnuHL must keep the attribution "Based on GnuHL by JP Hakoluoto".
-'use strict';
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const readline = require('readline');
-const { WebSocketServer } = require('ws');
-const Sim = require('./public/sim.js');
-const Room = require('./public/room.js');
-const pkg = require('./package.json');
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import * as Sim from './public/sim.js';
+import * as Room from './public/room.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 // ---------- Configuration ----------
 // server.config.json (or the file in $GNUHL_CONFIG) is merged over these defaults.
 const DEFAULTS = {
   name: 'GnuHL server',
-  motd: '',                     // message of the day, shown to players when they join
+  motd: '', // message of the day, shown to players when they join
   port: 3000,
-  password: '',                 // empty = no password
+  password: '', // empty = no password
   maxRooms: 50,
   maxSpectatorsPerRoom: 8,
   maxConnectionsPerIp: 6,
-  messagesPerSecond: 120,       // inputs arrive ~60/s; anything far above that is kicked
-  trustProxy: false,            // true when behind Caddy/nginx: take the client IP from X-Forwarded-For
-  bannedWords: [],              // nicknames containing these are replaced with a guest name
-  rules: {},                    // gameplay overrides, e.g. { "WIN_GOALS": 5, "BOT_SPEED": 0.9 }
+  messagesPerSecond: 120, // inputs arrive ~60/s; anything far above that is kicked
+  trustProxy: false, // true when behind Caddy/nginx: take the client IP from X-Forwarded-For
+  bannedWords: [], // nicknames containing these are replaced with a guest name
+  rules: {}, // gameplay overrides, e.g. { "WIN_GOALS": 5, "BOT_SPEED": 0.9 }
   bansFile: 'bans.json',
-  publicUrl: '',                // e.g. "wss://gnuhl.example.com": set it to show this server in the in-game server list
+  publicUrl: '', // e.g. "wss://gnuhl.example.com": set it to show this server in the in-game server list
   serverList: 'https://gnuhl-servers.jp-hakoluoto.workers.dev', // the list servers announce themselves to
 };
-const CONFIG_PATH = process.env.GNUHL_CONFIG || path.join(__dirname, 'server.config.json');
+const CONFIG_PATH = process.env.GNUHL_CONFIG || path.join(ROOT, 'server.config.json');
 let config = { ...DEFAULTS };
 try {
-  if (fs.existsSync(CONFIG_PATH)) config = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) };
-} catch (e) { console.error('Could not read', CONFIG_PATH + ':', e.message); process.exit(1); }
-if (process.env.PORT) config.port = +process.env.PORT;
+  if (fs.existsSync(CONFIG_PATH)) {
+    config = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) };
+  }
+} catch (e) {
+  console.error('Could not read', CONFIG_PATH + ':', e.message);
+  process.exit(1);
+}
+if (process.env.PORT) {
+  config.port = +process.env.PORT;
+}
 const rules = Sim.applyRules(config.rules);
 
 // ---------- Bans (persisted) ----------
-const BANS_PATH = path.isAbsolute(config.bansFile) ? config.bansFile : path.join(__dirname, config.bansFile);
+const BANS_PATH = path.isAbsolute(config.bansFile)
+  ? config.bansFile
+  : path.join(ROOT, config.bansFile);
 let bans = [];
-try { if (fs.existsSync(BANS_PATH)) bans = JSON.parse(fs.readFileSync(BANS_PATH, 'utf8')); } catch { bans = []; }
-const saveBans = () => { try { fs.writeFileSync(BANS_PATH, JSON.stringify(bans, null, 2)); } catch (e) { console.error('Could not save bans:', e.message); } };
-const isBanned = ip => bans.some(b => b.ip === ip);
+try {
+  if (fs.existsSync(BANS_PATH)) {
+    bans = JSON.parse(fs.readFileSync(BANS_PATH, 'utf8'));
+  }
+} catch (e) {
+  console.error('Starting without bans, could not read', BANS_PATH + ':', e.message);
+}
+const saveBans = () => {
+  try {
+    fs.writeFileSync(BANS_PATH, JSON.stringify(bans, null, 2));
+  } catch (e) {
+    console.error('Could not save bans:', e.message);
+  }
+};
+const isBanned = (ip) => bans.some((b) => b.ip === ip);
 
 // ---------- HTTP: the game files and a status endpoint ----------
-const PUBLIC = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png' };
+const PUBLIC = path.join(ROOT, 'public');
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css',
+  '.png': 'image/png',
+};
 const rooms = new Map();
 const clients = new Set();
 let nextId = 1;
 
 function status() {
-  let players = 0, spectators = 0;
-  for (const c of clients) c.slot >= 0 ? players++ : spectators++;
+  let players = 0;
+  let spectators = 0;
+  for (const { slot } of clients) {
+    if (slot >= 0) {
+      players++;
+    } else {
+      spectators++;
+    }
+  }
   return {
-    name: config.name, motd: config.motd, version: pkg.version, protocol: Sim.PROTOCOL,
-    passworded: !!config.password, players, spectators, rooms: rooms.size, maxRooms: config.maxRooms, rules,
+    name: config.name,
+    motd: config.motd,
+    version: pkg.version,
+    protocol: Sim.PROTOCOL,
+    passworded: !!config.password,
+    players,
+    spectators,
+    rooms: rooms.size,
+    maxRooms: config.maxRooms,
+    rules,
   };
 }
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/status') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    });
     return res.end(JSON.stringify(status()));
   }
   if (['/LICENSE', '/NOTICE', '/ADDITIONAL-TERMS.md'].includes(url.pathname)) {
-    return fs.readFile(path.join(__dirname, url.pathname.slice(1)), (err, data) => {
-      res.writeHead(err ? 404 : 200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(err ? 'Not found' : data);
+    return fs.readFile(path.join(ROOT, url.pathname.slice(1)), (err, data) => {
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(err ? 'Not found' : data);
     });
   }
   const file = url.pathname === '/' ? '/index.html' : url.pathname;
   const full = path.normalize(path.join(PUBLIC, file));
-  if (!full.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
+  if (!full.startsWith(PUBLIC + path.sep)) {
+    res.writeHead(403);
+    return res.end();
+  }
   fs.readFile(full, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+    if (err) {
+      res.writeHead(404);
+      return res.end('Not found');
+    }
+    res.writeHead(200, {
+      'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+    });
     res.end(data);
   });
 });
@@ -88,7 +145,11 @@ const server = http.createServer((req, res) => {
 // ---------- Rooms (the room logic itself is shared with the browser host: public/room.js) ----------
 function getRoom(code) {
   let r = rooms.get(code);
-  if (!r) { r = Room.create(code); rooms.set(code, r); console.log('Room created', code); }
+  if (!r) {
+    r = Room.create(code);
+    rooms.set(code, r);
+    console.log('Room created', code);
+  }
   return r;
 }
 
@@ -105,84 +166,181 @@ wss.on('connection', (ws, req) => {
   const ip = (fwd ? String(fwd).split(',')[0].trim() : req.socket.remoteAddress) || '?';
 
   // Version, bans, password, connection and room limits
-  if (+url.searchParams.get('v') !== Sim.PROTOCOL) return reject(ws, 'version', 'This server runs a different version of GnuHL (protocol ' + Sim.PROTOCOL + '). Reload the page or use a matching client.');
-  if (isBanned(ip)) return reject(ws, 'banned', 'You are banned from this server.');
-  if (config.password && url.searchParams.get('pw') !== config.password) return reject(ws, 'password', 'Wrong or missing server password.');
-  if ([...clients].filter(c => c.ip === ip).length >= config.maxConnectionsPerIp) return reject(ws, 'too-many', 'Too many connections from your address.');
-  const code = (url.searchParams.get('room') || 'PUBLIC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PUBLIC';
-  if (!rooms.has(code) && rooms.size >= config.maxRooms) return reject(ws, 'full', 'The server is full: no new rooms can be created right now.');
+  if (+url.searchParams.get('v') !== Sim.PROTOCOL) {
+    return reject(
+      ws,
+      'version',
+      'This server runs a different version of GnuHL (protocol ' +
+        Sim.PROTOCOL +
+        '). Reload the page or use a matching client.',
+    );
+  }
+  if (isBanned(ip)) {
+    return reject(ws, 'banned', 'You are banned from this server.');
+  }
+  if (config.password && url.searchParams.get('pw') !== config.password) {
+    return reject(ws, 'password', 'Wrong or missing server password.');
+  }
+  if ([...clients].filter((c) => c.ip === ip).length >= config.maxConnectionsPerIp) {
+    return reject(ws, 'too-many', 'Too many connections from your address.');
+  }
+  const code = Room.cleanCode(url.searchParams.get('room')) || 'PUBLIC';
+  if (!rooms.has(code) && rooms.size >= config.maxRooms) {
+    return reject(ws, 'full', 'The server is full: no new rooms can be created right now.');
+  }
   const room = getRoom(code);
   const id = nextId++;
   const client = {
-    id, ws, ip, slot: -1, name: Room.cleanName(url.searchParams.get('name'), id, config.bannedWords), room, msgs: 0, window: Date.now(),
-    send: text => ws.send(text), isOpen: () => ws.readyState === 1,
+    id,
+    ws,
+    ip,
+    slot: -1,
+    name: Room.cleanName(url.searchParams.get('name'), id, config.bannedWords),
+    room,
+    isFlooding: Room.createFloodGuard(config.messagesPerSecond),
+    send: (text) => ws.send(text),
+    isOpen: () => ws.readyState === 1,
   };
   const slot = Room.join(room, client, config.maxSpectatorsPerRoom);
-  if (slot === null) return reject(ws, 'room-full', 'This room is full.');
+  if (slot === null) {
+    return reject(ws, 'room-full', 'This room is full.');
+  }
   clients.add(client);
-  ws.send(JSON.stringify({ t: 'welcome', slot, room: code, server: config.name, motd: config.motd, rules, protocol: Sim.PROTOCOL }));
+  const { name: serverName, motd } = config;
+  ws.send(Room.welcomeMessage(room, client, { server: serverName, motd, rules }));
   console.log(`#${id} ${client.name} (${ip}) joined room ${code} in slot ${slot}`);
 
-  ws.on('message', buf => {
-    // Rate limit: a normal client sends ~60 inputs per second
-    const now = Date.now();
-    if (now - client.window >= 1000) { client.window = now; client.msgs = 0; }
-    if (++client.msgs > config.messagesPerSecond) { kick(client, 'Too many messages.'); return; }
-    let m; try { m = JSON.parse(buf); } catch { return; }
-    if (m.t === 'in') Room.input(room, client, m.i);
-    else if (m.t === 'ping' && Number.isFinite(m.ts)) ws.send(JSON.stringify({ t: 'pong', ts: m.ts }));
+  ws.on('message', (buf) => {
+    if (client.isFlooding(Date.now())) {
+      kick(client, 'Too many messages.');
+      return;
+    }
+    const message = Room.parseMessage(buf);
+    if (message) {
+      Room.receive(room, client, message);
+    }
   });
   ws.on('close', () => {
     console.log(`#${id} ${client.name} left room ${code}`);
     clients.delete(client);
     const moved = Room.leave(room, client);
-    if (moved) console.log(`#${moved.id} ${moved.name} moved from spectating to slot ${moved.slot} in room ${code}`);
+    if (moved) {
+      console.log(
+        `#${moved.id} ${moved.name} moved from spectating to slot ${moved.slot} in room ${code}`,
+      );
+    }
   });
 });
 
 function kick(client, reason) {
-  try { client.ws.send(JSON.stringify({ t: 'kicked', text: reason || 'Kicked by the server admin.' })); } catch { }
+  try {
+    client.ws.send(JSON.stringify({ t: 'kicked', text: reason || 'Kicked by the server admin.' }));
+  } catch {
+    // The connection is already gone
+  }
   client.ws.close(4001, 'kicked');
 }
 
 // ---------- Game loop for all rooms: simulation at 60 Hz, snapshots to browsers at 30 Hz ----------
-const DT = 1 / 60;
+const EMPTY_ROOM_MS = 60000; // a room closes after being empty this long
 setInterval(() => {
   const now = Date.now();
   for (const r of rooms.values()) {
     if (r.clients.size === 0) {
-      if (!r.emptySince) r.emptySince = now;
-      if (now - r.emptySince > 60000) { rooms.delete(r.code); console.log('Room closed', r.code); }
+      if (!r.emptySince) {
+        r.emptySince = now;
+      }
+      if (now - r.emptySince > EMPTY_ROOM_MS) {
+        rooms.delete(r.code);
+        console.log('Room closed', r.code);
+      }
       continue;
     }
     r.emptySince = 0;
-    Room.step(r, DT);
+    Room.step(r, Sim.STEP_SECONDS);
   }
-}, 1000 * DT);
+}, 1000 * Sim.STEP_SECONDS);
 
 // ---------- Admin console (type commands in the terminal running the server) ----------
-const findClient = q => [...clients].find(c => String(c.id) === String(q).replace('#', '') || c.name.toLowerCase() === String(q).toLowerCase());
+const findClient = (q) =>
+  [...clients].find(
+    (c) =>
+      String(c.id) === String(q).replace('#', '') ||
+      c.name.toLowerCase() === String(q).toLowerCase(),
+  );
 const COMMANDS = {
-  help: () => console.log('Commands: status | rooms | players | kick <#id|name> [reason] | ban <#id|name> [reason] | bans | unban <ip> | say <text> | rules | quit'),
+  help: () =>
+    console.log(
+      'Commands: status | rooms | players | kick <#id|name> [reason] | ban <#id|name> [reason] | bans | unban <ip> | say <text> | rules | quit',
+    ),
   status: () => console.log(status()),
-  rooms: () => { for (const r of rooms.values()) console.log(`${r.code}: ${r.clients.size} connected, score ${r.state.score.join('-')}, phase ${r.state.phase}`); if (!rooms.size) console.log('No rooms.'); },
-  players: () => { for (const c of clients) console.log(`#${c.id} ${c.name} ${c.ip} room ${c.room.code} slot ${c.slot}`); if (!clients.size) console.log('Nobody online.'); },
-  kick: (q, ...why) => { const c = findClient(q); if (!c) return console.log('No such player.'); kick(c, why.join(' ')); console.log('Kicked', c.name); },
-  ban: (q, ...why) => {
-    const c = findClient(q); if (!c) return console.log('No such player.');
-    bans.push({ ip: c.ip, name: c.name, reason: why.join(' '), at: new Date().toISOString() }); saveBans();
-    kick(c, 'You have been banned from this server.'); console.log('Banned', c.name, c.ip);
+  rooms: () => {
+    for (const r of rooms.values()) {
+      console.log(
+        `${r.code}: ${r.clients.size} connected, score ${r.state.score.join('-')}, phase ${r.state.phase}`,
+      );
+    }
+    if (!rooms.size) {
+      console.log('No rooms.');
+    }
   },
-  bans: () => { for (const b of bans) console.log(`${b.ip} ${b.name} ${b.at} ${b.reason || ''}`); if (!bans.length) console.log('No bans.'); },
-  unban: ip => { const n = bans.length; bans = bans.filter(b => b.ip !== ip); saveBans(); console.log(n - bans.length ? 'Unbanned ' + ip : 'No ban for ' + ip); },
-  say: (...words) => { const msg = JSON.stringify({ t: 'say', text: words.join(' ').slice(0, 120) }); for (const c of clients) if (c.ws.readyState === 1) c.ws.send(msg); },
+  players: () => {
+    for (const c of clients) {
+      console.log(`#${c.id} ${c.name} ${c.ip} room ${c.room.code} slot ${c.slot}`);
+    }
+    if (!clients.size) {
+      console.log('Nobody online.');
+    }
+  },
+  kick: (q, ...why) => {
+    const c = findClient(q);
+    if (!c) {
+      return console.log('No such player.');
+    }
+    kick(c, why.join(' '));
+    console.log('Kicked', c.name);
+  },
+  ban: (q, ...why) => {
+    const c = findClient(q);
+    if (!c) {
+      return console.log('No such player.');
+    }
+    bans.push({ ip: c.ip, name: c.name, reason: why.join(' '), at: new Date().toISOString() });
+    saveBans();
+    kick(c, 'You have been banned from this server.');
+    console.log('Banned', c.name, c.ip);
+  },
+  bans: () => {
+    for (const b of bans) {
+      console.log(`${b.ip} ${b.name} ${b.at} ${b.reason || ''}`);
+    }
+    if (!bans.length) {
+      console.log('No bans.');
+    }
+  },
+  unban: (ip) => {
+    const n = bans.length;
+    bans = bans.filter((b) => b.ip !== ip);
+    saveBans();
+    console.log(n - bans.length ? 'Unbanned ' + ip : 'No ban for ' + ip);
+  },
+  say: (...words) => {
+    const msg = JSON.stringify({ t: 'say', text: words.join(' ').slice(0, 120) });
+    for (const c of clients) {
+      if (c.ws.readyState === 1) {
+        c.ws.send(msg);
+      }
+    }
+  },
   rules: () => console.log(Object.keys(rules).length ? rules : 'Default rules.'),
   quit: () => shutdown(),
 };
 if (process.stdin.isTTY || process.env.GNUHL_CONSOLE) {
-  readline.createInterface({ input: process.stdin }).on('line', line => {
+  readline.createInterface({ input: process.stdin }).on('line', (line) => {
     const [cmd, ...args] = line.trim().split(/\s+/);
-    if (!cmd) return;
+    if (!cmd) {
+      return;
+    }
     (COMMANDS[cmd.toLowerCase()] || (() => console.log('Unknown command. Type help.')))(...args);
   });
 }
@@ -190,32 +348,59 @@ if (process.stdin.isTTY || process.env.GNUHL_CONSOLE) {
 function shutdown() {
   console.log('Shutting down...');
   const msg = JSON.stringify({ t: 'say', text: 'The server is shutting down.' });
-  for (const c of clients) { try { c.ws.send(msg); c.ws.close(1001, 'shutdown'); } catch { } }
-  server.close(); setTimeout(() => process.exit(0), 300);
+  for (const c of clients) {
+    try {
+      c.ws.send(msg);
+      c.ws.close(1001, 'shutdown');
+    } catch {
+      // The connection is already gone
+    }
+  }
+  server.close();
+  setTimeout(() => process.exit(0), 300);
 }
-process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 // ---------- Server list: announce this server once a minute when publicUrl is set ----------
 let listed = null; // last announcement result, to log only changes
 async function announce() {
   try {
     const r = await fetch(config.serverList.replace(/\/$/, '') + '/announce', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: config.publicUrl }), signal: AbortSignal.timeout(10000),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: config.publicUrl }),
+      signal: AbortSignal.timeout(10000),
     });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.error || 'HTTP ' + r.status);
-    if (listed !== true) console.log('Listed in the server list as', config.publicUrl);
+    if (!r.ok) {
+      throw new Error(body.error || 'HTTP ' + r.status);
+    }
+    if (listed !== true) {
+      console.log('Listed in the server list as', config.publicUrl);
+    }
     listed = true;
   } catch (e) {
-    if (listed !== false) console.log('Server list announcement failed:', e.message);
+    if (listed !== false) {
+      console.log('Server list announcement failed:', e.message);
+    }
     listed = false;
   }
 }
 
 server.listen(config.port, () => {
-  console.log(`${config.name} – GnuHL ${pkg.version} (protocol ${Sim.PROTOCOL}) running on http://localhost:${config.port}`);
-  if (config.password) console.log('Password protected.');
-  if (Object.keys(rules).length) console.log('Custom rules:', rules);
+  console.log(
+    `${config.name} – GnuHL ${pkg.version} (protocol ${Sim.PROTOCOL}) running on http://localhost:${config.port}`,
+  );
+  if (config.password) {
+    console.log('Password protected.');
+  }
+  if (Object.keys(rules).length) {
+    console.log('Custom rules:', rules);
+  }
   console.log('Type help for admin commands.');
-  if (config.publicUrl && config.serverList) { announce(); setInterval(announce, 60000).unref(); }
+  if (config.publicUrl && config.serverList) {
+    announce();
+    setInterval(announce, 60000).unref();
+  }
 });

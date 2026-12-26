@@ -95,8 +95,8 @@ back and go to the net: in front of it your stick is down for the tip by itself.
 ## Project
 
 ```
-public/sim.js     Game logic: physics, goalies, bots (same code in the browser and on the server)
-public/game.js    Browser: renderer, controls, HUD, sound, replays, networking
+public/sim.js     Game logic (same code in the browser and on the server); its parts are in public/sim/
+public/client/    Browser: graphics, sound, input, menus, replays, networking (starts from main.js)
 server.js         Node server: serves the page and runs online rooms over WebSocket
 public/room.js    A game room: slots, bots, spectators (shared by server.js and the HOST browser)
 master/           Server list and meeting point for HOST games: a Cloudflare Worker
@@ -111,7 +111,7 @@ test/             Automated checks and balance measurements
 | `npm run build` | Single-file version into `dist/` |
 | `npm run version:patch` | Raises the version (also `version:minor`). See [CHANGELOG.md](CHANGELOG.md) |
 
-The feel of the game lives in the `Sim.K` constants at the top of `sim.js`. GitHub Pages publishes the
+The feel of the game lives in the `Sim.K` constants in `public/sim/rules.js`. GitHub Pages publishes the
 single-file version on every push to `main`. See [CONTRIBUTING.md](CONTRIBUTING.md) to help out.
 
 ## Running your own server
@@ -158,7 +158,7 @@ protocol, and a server with an older one shows as OTHER VERSION in the list.
 
 `server.config.json` sets the server name and message, port, password, limits (rooms, spectators,
 connections and messages per address), banned nickname words and gameplay `rules`
-(for example `{ "WIN_GOALS": 5 }`; allowed keys are `Sim.RULE_KEYS` in `sim.js`). See
+(for example `{ "WIN_GOALS": 5 }`; allowed keys are `RULE_KEYS` in `public/sim/rules.js`). See
 `server.config.example.json`.
 
 The server terminal has an admin console (`help`, `status`, `rooms`, `players`, `kick`, `ban`,

@@ -8,6 +8,7 @@ Thanks for wanting to help! Bug reports, ideas, balance tweaks and code are all 
 npm install
 npm start          # game + server at http://localhost:3000
 npm test           # automated checks of the game logic
+npm run format     # formats the code with Prettier (CI checks it)
 npm run balance    # gameplay measurements (shooting %, dekes, bot strength)
 npm run build      # single-file version into dist/gnuhl.html
 ```
@@ -15,8 +16,13 @@ npm run build      # single-file version into dist/gnuhl.html
 ## What goes where
 
 - `public/sim.js` is the game itself: physics, rules, goalies and bots. It runs both in the
-  browser and on the server, so keep it free of browser- and Node-only APIs.
-- `public/game.js` is everything the player sees and hears: drawing, sound, menus and input.
+  browser and on the server, so keep it free of browser- and Node-only APIs. The file only lists
+  what the others may use; the code is in `public/sim/`: `rules.js` has the numbers behind the
+  feel of the game, `state.js` what a game consists of, `game.js` the course of one step, and
+  `bots/` the computer players.
+- `public/client/` is everything the player sees and hears. `main.js` starts the game and runs the
+  frame loop, `state.js` is the state the parts share, and the rest is split by subject:
+  `graphics/`, `audio/`, `input/`, `menus/` and `net/`.
 - `public/room.js` is one online game room: player places, bots, spectators and snapshots.
   The server and a browser that hosts a game (HOST) both run it.
 - `server.js` is the online server. It runs `sim.js` and is the referee in online games.
@@ -37,7 +43,7 @@ npm run build      # single-file version into dist/gnuhl.html
 - The game is English-only for now.
 - When you change gameplay numbers, run `npm run balance` before and after and mention the
   difference in your pull request.
-- If you change the network messages, raise `PROTOCOL` in `sim.js`.
+- If you change the network messages, raise `PROTOCOL` in `public/sim/version.js`.
 - Keep the code dependency-free in the browser. The only server dependency is `ws`.
 
 ## License of contributions

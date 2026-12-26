@@ -1,8 +1,11 @@
 // GnuHL – automated checks for the shared game logic. Run with: npm test
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert');
-const Sim = require('../public/sim.js');
+import test from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { bundleClient } from '../scripts/bundle-client.js';
+import * as Room from '../public/room.js';
+import * as Sim from '../public/sim.js';
 
 const DT = 1 / 60;
 
@@ -10,12 +13,21 @@ test('bot-only games run without errors, stay on the rink and produce goals', ()
   const s = Sim.createState();
   const counts = {};
   for (let f = 0; f < 60 * 60 * 6; f++) {
-    Sim.step(s, s.players.map(p => Sim.botInput(s, p.i)), DT);
-    for (const e of s.events) counts[e.t] = (counts[e.t] || 0) + 1;
+    Sim.step(
+      s,
+      s.players.map((p) => Sim.botInput(s, p.i)),
+      DT,
+    );
+    for (const e of s.events) {
+      counts[e.t] = (counts[e.t] || 0) + 1;
+    }
     s.events.length = 0;
-    const all = [s.puck.x, s.puck.z, ...s.players.flatMap(p => [p.x, p.z])];
+    const all = [s.puck.x, s.puck.z, ...s.players.flatMap((p) => [p.x, p.z])];
     assert.ok(all.every(Number.isFinite), `non-finite position at frame ${f}`);
-    assert.ok(s.puck.x > -5 && s.puck.x < Sim.W + 5 && s.puck.z > -5 && s.puck.z < Sim.L + 5, `puck left the rink at frame ${f}`);
+    assert.ok(
+      s.puck.x > -5 && s.puck.x < Sim.W + 5 && s.puck.z > -5 && s.puck.z < Sim.L + 5,
+      `puck left the rink at frame ${f}`,
+    );
   }
   assert.ok((counts.goal || 0) > 0, 'no goals in six minutes of bot hockey');
   assert.ok((counts.hit || 0) > 0, 'no body checks in six minutes of bot hockey');
@@ -23,12 +35,24 @@ test('bot-only games run without errors, stay on the rink and produce goals', ()
 
 test('snapshots are plain JSON and carry the protocol fields', () => {
   const s = Sim.createState();
-  for (let f = 0; f < 120; f++) Sim.step(s, s.players.map(p => Sim.botInput(s, p.i)), DT);
+  for (let f = 0; f < 120; f++) {
+    Sim.step(
+      s,
+      s.players.map((p) => Sim.botInput(s, p.i)),
+      DT,
+    );
+  }
   const snap = Sim.snapshot(s);
   const back = JSON.parse(JSON.stringify(snap));
   // JSON has no -0, so a -0 in the snapshot comes back as 0; that is fine on the wire
-  const noNegZero = v => (Array.isArray(v) ? v.map(noNegZero) : v && typeof v === 'object'
-    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, noNegZero(x)])) : Object.is(v, -0) ? 0 : v);
+  const noNegZero = (v) =>
+    Array.isArray(v)
+      ? v.map(noNegZero)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, noNegZero(x)]))
+        : Object.is(v, -0)
+          ? 0
+          : v;
   assert.deepStrictEqual(back, noNegZero(snap));
   assert.strictEqual(typeof Sim.PROTOCOL, 'number');
 });
@@ -37,17 +61,32 @@ test('a bot teammate always passes when the human calls for the puck', () => {
   let passed = 0;
   const N = 200;
   for (let r = 0; r < N; r++) {
-    const s = Sim.createState(); s.phase = 'play';
-    const me = s.players[0], mate = s.players[1];
+    const s = Sim.createState();
+    s.phase = 'play';
+    const me = s.players[0];
+    const mate = s.players[1];
     me.bot = false;
-    me.x = 40 + Math.random() * 70; me.z = 140; mate.x = 40 + Math.random() * 70; mate.z = 175;
-    s.players[2].x = 20; s.players[2].z = 40; s.players[3].x = 130; s.players[3].z = 40; // opponents far away
+    me.x = 40 + Math.random() * 70;
+    me.z = 140;
+    mate.x = 40 + Math.random() * 70;
+    mate.z = 175;
+    s.players[2].x = 20;
+    s.players[2].z = 40;
+    s.players[3].x = 130;
+    s.players[3].z = 40; // opponents far away
     s.puck.owner = 1;
     for (let f = 0; f < 60; f++) {
-      Sim.step(s, s.players.map(p => p.i === 0 ? { mx: 0, mz: 0, shoot: f === 2 } : Sim.botInput(s, p.i)), DT);
-      const ev = s.events.find(e => e.t === 'pass' && e.p === 1);
+      Sim.step(
+        s,
+        s.players.map((p) => (p.i === 0 ? { mx: 0, mz: 0, shoot: f === 2 } : Sim.botInput(s, p.i))),
+        DT,
+      );
+      const ev = s.events.find((e) => e.t === 'pass' && e.p === 1);
       s.events.length = 0;
-      if (ev) { passed++; break; }
+      if (ev) {
+        passed++;
+        break;
+      }
     }
   }
   assert.strictEqual(passed, N, `teammate passed only ${passed}/${N} times`);
@@ -59,57 +98,138 @@ test('rule overrides are applied and clamped to known keys', () => {
 });
 
 test('the game version in sim.js matches package.json', () => {
-  const pkg = require('../package.json');
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.match(Sim.VERSION, /^\d+\.\d+\.\d+$/);
   assert.strictEqual(Sim.VERSION, pkg.version);
 });
 
 test('rooms fill home, away, home, away; spectators move up; snapshots go to everyone', () => {
-  const Room = require('../public/room.js');
   const r = Room.create('TEST');
-  const mk = n => { const c = { name: 'P' + n, got: [], send(t) { this.got.push(JSON.parse(t)); }, isOpen: () => true }; return c; };
+  const mk = (n) => {
+    const c = {
+      name: 'P' + n,
+      got: [],
+      send(t) {
+        this.got.push(JSON.parse(t));
+      },
+      isOpen: () => true,
+    };
+    return c;
+  };
   const c = [1, 2, 3, 4, 5, 6].map(mk);
-  assert.deepStrictEqual(c.map(x => Room.join(r, x, 1)), [0, 2, 1, 3, -1, null]);
+  assert.deepStrictEqual(
+    c.map((x) => Room.join(r, x, 1)),
+    [0, 2, 1, 3, -1, null],
+  );
   assert.ok(!r.state.players[2].bot && r.state.players[2].name === 'P2');
-  Room.leave(r, c[1]);                                   // P2 leaves slot 2, the spectator P5 takes it
+  Room.leave(r, c[1]); // P2 leaves slot 2, the spectator P5 takes it
   assert.strictEqual(c[4].slot, 2);
   assert.deepStrictEqual(c[4].got.at(-1), { t: 'slot', slot: 2 });
-  Room.leave(r, c[0]);                                   // nobody waiting: a bot takes slot 0
+  Room.leave(r, c[0]); // nobody waiting: a bot takes slot 0
   assert.ok(r.state.players[0].bot);
-  Room.input(r, c[2], { mx: 5, shoot: true });           // clamped, and the tap is remembered
+  Room.input(r, c[2], { mx: 5, shoot: true }); // clamped, and the tap is remembered
   assert.strictEqual(r.inputs[1].mx, 1);
   assert.strictEqual(r.press[1].shoot, true);
-  Room.step(r, DT); Room.step(r, DT);                    // a snapshot every other step
-  assert.strictEqual(c[3].got.filter(m => m.t === 's').length, 1);
+  Room.step(r, DT);
+  Room.step(r, DT); // a snapshot every other step
+  assert.strictEqual(c[3].got.filter((m) => m.t === 's').length, 1);
   assert.strictEqual(Room.cleanName('  <b>Jiidu</b>!!  ', 7), 'bJiidub');
   assert.strictEqual(Room.cleanName('', 7), 'Lynx 10');
-  for (let n = 0; n < 3000; n++) assert.match(Room.animalName(n), /^[A-Za-z ]+ ?\d\d$/), assert.ok(Room.animalName(n).length <= 12);
+  for (let n = 0; n < 3000; n++) {
+    (assert.match(Room.animalName(n), /^[A-Za-z ]+ ?\d\d$/),
+      assert.ok(Room.animalName(n).length <= 12));
+  }
+});
+
+test('a room answers pings, and odd messages do no harm', () => {
+  assert.strictEqual(Room.parseMessage('null'), null);
+  assert.strictEqual(Room.parseMessage('7'), null);
+  assert.strictEqual(Room.parseMessage('{oops'), null);
+  assert.deepStrictEqual(Room.parseMessage('{"t":"in"}'), { t: 'in' });
+  const room = Room.create('MSG');
+  const sent = [];
+  const client = { name: 'P', send: (text) => sent.push(JSON.parse(text)), isOpen: () => true };
+  Room.join(room, client, 0);
+  Room.receive(room, client, { t: 'in', i: null });
+  Room.receive(room, client, { t: 'ping', ts: 'now' });
+  Room.receive(room, client, { t: 'ping', ts: 42 });
+  assert.deepStrictEqual(sent, [{ t: 'pong', ts: 42 }]);
+  assert.strictEqual(room.inputs[0], null);
+});
+
+test('the flood guard allows a number of messages a second, then a fresh start', () => {
+  const isFlooding = Room.createFloodGuard(3);
+  assert.deepStrictEqual([0, 1, 2, 3].map(isFlooding), [false, false, false, true]);
+  assert.strictEqual(isFlooding(1000), false);
+});
+
+test('room codes are cleaned to capital letters and digits', () => {
+  assert.strictEqual(Room.cleanCode(' my-room 12345 '), 'MYROOM12');
+  assert.strictEqual(Room.cleanCode(null), '');
 });
 
 test('online rooms hold every faceoff for the 3-2-1 and tell the clients how long is left', () => {
-  const Room = require('../public/room.js');
   const r = Room.create('COUNT');
-  const c = { name: 'P', got: [], send(t) { this.got.push(JSON.parse(t)); }, isOpen: () => true };
+  const c = {
+    name: 'P',
+    got: [],
+    send(t) {
+      this.got.push(JSON.parse(t));
+    },
+    isOpen: () => true,
+  };
   Room.join(r, c, 0);
-  for (let i = 0; i < 60 * 2.3; i++) Room.step(r, DT);
-  assert.strictEqual(r.state.phase, 'faceoff');          // still counting after 2.3 s
-  const fts = c.got.filter(m => m.t === 's').map(m => m.s.ft);
+  for (let i = 0; i < 60 * 2.3; i++) {
+    Room.step(r, DT);
+  }
+  assert.strictEqual(r.state.phase, 'faceoff'); // still counting after 2.3 s
+  const fts = c.got.filter((m) => m.t === 's').map((m) => m.s.ft);
   assert.ok(fts[0] > 2.3 && fts.at(-1) < 0.2 && fts.every((x, i) => i === 0 || x <= fts[i - 1]));
-  for (let i = 0; i < 12; i++) Room.step(r, DT);
-  assert.strictEqual(r.state.phase, 'play');             // PUCK OFF
-  assert.strictEqual(Sim.createState().phaseT, 1.2);     // the browser's own games count on their own
+  for (let i = 0; i < 12; i++) {
+    Room.step(r, DT);
+  }
+  assert.strictEqual(r.state.phase, 'play'); // PUCK OFF
+  assert.strictEqual(Sim.createState().phaseT, 1.2); // the browser's own games count on their own
 });
 
 test('a bot with the puck in the slot makes a play (shot, deke or pass) within 3 s instead of circling', () => {
   let made = 0;
   for (let n = 0; n < 50; n++) {
-    const s = Sim.createState(); s.phase = 'play';
-    const p = s.players[0], G = Sim.GOALS[p.team];
-    for (const o of s.players) if (o.team !== p.team) { o.x = 20; o.z = Sim.L / 2; }
-    p.x = Sim.MID + 8; p.z = G.z + G.dir * 45; p.fx = 0; p.fz = -G.dir; s.puck.owner = 0;
+    const s = Sim.createState();
+    s.phase = 'play';
+    const p = s.players[0];
+    const G = Sim.GOALS[p.team];
+    for (const o of s.players) {
+      if (o.team !== p.team) {
+        o.x = 20;
+        o.z = Sim.L / 2;
+      }
+    }
+    p.x = Sim.MID + 8;
+    p.z = G.z + G.dir * 45;
+    p.fx = 0;
+    p.fz = -G.dir;
+    s.puck.owner = 0;
     for (let f = 0; f < 180; f++) {
-      Sim.step(s, s.players.map(q => (q.team === 0 ? Sim.botInput(s, q.i) : Sim.EMPTY)), DT);
-      if (s.events.some(e => (e.t === 'wrist' || e.t === 'slap' || e.t === 'deke' || e.t === 'pass' || e.t === 'saucer') && e.p === 0)) { made++; break; }
+      Sim.step(
+        s,
+        s.players.map((q) => (q.team === 0 ? Sim.botInput(s, q.i) : Sim.EMPTY)),
+        DT,
+      );
+      if (
+        s.events.some(
+          (e) =>
+            (e.t === 'wrist' ||
+              e.t === 'slap' ||
+              e.t === 'deke' ||
+              e.t === 'pass' ||
+              e.t === 'saucer') &&
+            e.p === 0,
+        )
+      ) {
+        made++;
+        break;
+      }
       s.events.length = 0;
     }
   }
@@ -120,58 +240,122 @@ test('a plain shot the goalie sees is nearly always saved; a deke, a tip or a on
   const rate = (setup, N = 600) => {
     let goals = 0;
     for (let n = 0; n < N; n++) {
-      const s = Sim.createState(); s.phase = 'play';
-      const G = Sim.GOALS[0], g = s.goalies[0], pk = s.puck;
-      Object.assign(pk, { x: Sim.MID + (Math.random() < 0.5 ? -6 : 6), z: G.z + 6, vx: 0, vz: -200, shooter: 0, shotT: 0.1, kind: 'wrist', hz0: G.z + 45, hx0: Sim.MID, oneT: 0, deflected: false });
-      s.players.forEach(q => { q.x = 20; q.z = 200 + q.i * 10; });
+      const s = Sim.createState();
+      s.phase = 'play';
+      const G = Sim.GOALS[0];
+      const g = s.goalies[0];
+      const pk = s.puck;
+      Object.assign(pk, {
+        x: Sim.MID + (Math.random() < 0.5 ? -6 : 6),
+        z: G.z + 6,
+        vx: 0,
+        vz: -200,
+        shooter: 0,
+        shotT: 0.1,
+        kind: 'wrist',
+        shotFromZ: G.z + 45,
+        shotFromX: Sim.MID,
+        oneTimer: 0,
+        deflected: false,
+      });
+      s.players.forEach((q) => {
+        q.x = 20;
+        q.z = 200 + q.i * 10;
+      });
       setup(s, g, pk);
       g.pose = 3;
-      for (let f = 0; f < 30 && s.phase === 'play'; f++) { Sim.step(s, s.players.map(() => Sim.EMPTY), DT); if (s.events.some(e => e.t === 'goal')) { goals++; break; } s.events.length = 0; }
+      for (let f = 0; f < 30 && s.phase === 'play'; f++) {
+        Sim.step(
+          s,
+          s.players.map(() => Sim.EMPTY),
+          DT,
+        );
+        if (s.events.some((e) => e.t === 'goal')) {
+          goals++;
+          break;
+        }
+        s.events.length = 0;
+      }
     }
     return goals / N;
   };
   const clean = rate(() => {});
-  const dangle = rate((s, g) => { g.fakeT = 0.3; g.fakeX = g.x; });
-  const tip = rate((s, g, pk) => { pk.deflected = true; });
-  const oneT = rate((s, g, pk) => { pk.oneT = 1; });
-  const screen = rate(s => { const q = s.players[1]; q.x = Sim.MID; q.z = Sim.GOALS[0].z + 16; });
+  const dangle = rate((s, g) => {
+    g.fakeT = 0.3;
+    g.fakeX = g.x;
+  });
+  const tip = rate((s, g, pk) => {
+    pk.deflected = true;
+  });
+  const oneT = rate((s, g, pk) => {
+    pk.oneTimer = 1;
+  });
+  const screen = rate((s) => {
+    const q = s.players[1];
+    q.x = Sim.MID;
+    q.z = Sim.GOALS[0].z + 16;
+  });
   assert.ok(clean < 0.12, 'clean shot goal rate ' + clean);
-  for (const [name, r] of [['dangle', dangle], ['tip', tip], ['one-timer', oneT], ['screen', screen]]) assert.ok(r > clean + 0.2, name + ' ' + r + ' vs clean ' + clean);
+  for (const [name, r] of [
+    ['dangle', dangle],
+    ['tip', tip],
+    ['one-timer', oneT],
+    ['screen', screen],
+  ]) {
+    assert.ok(r > clean + 0.2, name + ' ' + r + ' vs clean ' + clean);
+  }
 });
 
 test('bots have animal names in the snapshot; online rooms take a break after a game', () => {
-  const s = Sim.createState(), n = Sim.snapshot(s).n;
+  const s = Sim.createState();
+  const n = Sim.snapshot(s).n;
   assert.strictEqual(new Set(n).size, 4);
-  for (const name of n) assert.ok(name.length > 0 && name.length <= 14, name);
-  s.players[0].bot = false; s.players[0].name = 'Jiidu';
+  for (const name of n) {
+    assert.ok(name.length > 0 && name.length <= 14, name);
+  }
+  s.players[0].bot = false;
+  s.players[0].name = 'Jiidu';
   assert.strictEqual(Sim.snapshot(s).n[0], 'Jiidu');
-  const Room = require('../public/room.js');
-  const r = Room.create('BREAK'); const st = r.state;
-  st.phase = 'goal'; st.phaseT = 0.01; st.score = [Sim.K.WIN_GOALS, 0];
+  const r = Room.create('BREAK');
+  const st = r.state;
+  st.phase = 'goal';
+  st.phaseT = 0.01;
+  st.score = [Sim.K.WIN_GOALS, 0];
   Room.step(r, DT);
   assert.strictEqual(st.phase, 'over');
-  assert.ok(Sim.snapshot(st).ot > 16);                   // 6.5 s celebration + 10 s break
+  assert.ok(Sim.snapshot(st).ot > 16); // 6.5 s celebration + 10 s break
   assert.strictEqual(Sim.createState().overTime, undefined);
-});
-
-test('game.js has no two functions with the same name (a later one silently replaces the first)', () => {
-  const src = require('fs').readFileSync(require('path').join(__dirname, '../public/game.js'), 'utf8');
-  const names = [...src.matchAll(/^ {2}(?:function\s+([A-Za-z_$][\w$]*)|const\s+([A-Za-z_$][\w$]*)\s*=)/gm)].map(m => m[1] || m[2]);
-  const dup = names.filter((n, i) => names.indexOf(n) !== i);
-  assert.deepStrictEqual(dup, []);
 });
 
 test('one button: a short tap passes, a little longer shoots (or saucers to a teammate it is aimed at), a long hold is a slapshot', () => {
   const press = (frames, aimAtMate) => {
-    const s = Sim.createState(); s.phase = 'play';
-    const me = s.players[0], mate = s.players[1];
-    me.bot = false; me.x = 75; me.z = 150; mate.x = 75; mate.z = 100; s.puck.owner = 0;
-    s.players[2].x = 20; s.players[2].z = 280; s.players[3].x = 130; s.players[3].z = 280;
+    const s = Sim.createState();
+    s.phase = 'play';
+    const me = s.players[0];
+    const mate = s.players[1];
+    me.bot = false;
+    me.x = 75;
+    me.z = 150;
+    mate.x = 75;
+    mate.z = 100;
+    s.puck.owner = 0;
+    s.players[2].x = 20;
+    s.players[2].z = 280;
+    s.players[3].x = 130;
+    s.players[3].z = 280;
     const aim = aimAtMate ? { ax: 0, az: -40 } : { ax: 30, az: -10 };
     for (let f = 0; f < frames + 2; f++) {
-      Sim.step(s, s.players.map(p => (p.i === 0 ? Object.assign({ mx: 0, mz: 0, shoot: f < frames }, aim) : Sim.EMPTY)), DT);
-      const e = s.events.find(x => ['pass', 'saucer', 'wrist', 'slap'].includes(x.t));
-      if (e) return e.t;
+      Sim.step(
+        s,
+        s.players.map((p) =>
+          p.i === 0 ? Object.assign({ mx: 0, mz: 0, shoot: f < frames }, aim) : Sim.EMPTY,
+        ),
+        DT,
+      );
+      const e = s.events.find((x) => ['pass', 'saucer', 'wrist', 'slap'].includes(x.t));
+      if (e) {
+        return e.t;
+      }
       s.events.length = 0;
     }
     return 'none';
@@ -184,14 +368,40 @@ test('one button: a short tap passes, a little longer shoots (or saucers to a te
 
 test('a body check needs a dash into the man or a head-on crash; a plain bump is not a hit', () => {
   const crash = (dash, headOn) => {
-    const s = Sim.createState(); s.phase = 'play';
-    const a = s.players[0], b = s.players[2];
-    a.bot = false; b.bot = false; a.x = 75; a.z = 150; b.x = 75; b.z = 132;
-    s.players[1].x = 20; s.players[1].z = 280; s.players[3].x = 130; s.players[3].z = 280; s.puck.owner = -1; s.puck.x = 140; s.puck.z = 20;
-    a.vz = -54; b.vz = headOn ? 50 : 0;
+    const s = Sim.createState();
+    s.phase = 'play';
+    const a = s.players[0];
+    const b = s.players[2];
+    a.bot = false;
+    b.bot = false;
+    a.x = 75;
+    a.z = 150;
+    b.x = 75;
+    b.z = 132;
+    s.players[1].x = 20;
+    s.players[1].z = 280;
+    s.players[3].x = 130;
+    s.players[3].z = 280;
+    s.puck.owner = -1;
+    s.puck.x = 140;
+    s.puck.z = 20;
+    a.vz = -54;
+    b.vz = headOn ? 50 : 0;
     for (let f = 0; f < 40; f++) {
-      Sim.step(s, s.players.map(p => p.i === 0 ? { mx: 0, mz: -1, shoot: dash } : p.i === 2 && headOn ? { mx: 0, mz: 1 } : Sim.EMPTY), DT);
-      if (s.events.some(e => e.t === 'hit')) return true;
+      Sim.step(
+        s,
+        s.players.map((p) =>
+          p.i === 0
+            ? { mx: 0, mz: -1, shoot: dash }
+            : p.i === 2 && headOn
+              ? { mx: 0, mz: 1 }
+              : Sim.EMPTY,
+        ),
+        DT,
+      );
+      if (s.events.some((e) => e.t === 'hit')) {
+        return true;
+      }
       s.events.length = 0;
     }
     return false;
@@ -201,27 +411,67 @@ test('a body check needs a dash into the man or a head-on crash; a plain bump is
   assert.strictEqual(crash(false, true), true);
 });
 
-test('game.js starts and draws frames in a stand-in browser without errors', () => {
-  // Every DOM and canvas call goes to a stub that accepts anything, so only mistakes in game.js
+test('the browser game starts and draws frames in a stand-in browser without errors', async () => {
+  // Every DOM and canvas call goes to a stub that accepts anything, so only mistakes in the game
   // itself (a missing function, a misspelt variable) can throw.
-  const stub = () => new Proxy(function () { }, {
-    get: (target, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'length' ? 0 : key in target ? target[key] : (target[key] = stub())),
-    apply: () => stub(), construct: () => stub(), set: (target, key, value) => { target[key] = value; return true; },
-  });
+  const stub = () =>
+    new Proxy(function () {}, {
+      get: (target, key) =>
+        key === Symbol.toPrimitive
+          ? () => 0
+          : key === 'length'
+            ? 0
+            : key in target
+              ? target[key]
+              : (target[key] = stub()),
+      apply: () => stub(),
+      construct: () => stub(),
+      set: (target, key, value) => {
+        target[key] = value;
+        return true;
+      },
+    });
   const frames = [];
   const win = {
-    Sim, Room: require('../public/room.js'), document: stub(), navigator: { getGamepads: () => [], maxTouchPoints: 0 },
-    location: { search: '', hostname: 'localhost', protocol: 'http:', host: 'localhost', href: 'http://localhost/' },
-    localStorage: { getItem: () => null, setItem() { } }, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
-    matchMedia: () => ({ matches: false, addEventListener() { } }), addEventListener() { }, removeEventListener() { },
-    requestAnimationFrame: f => frames.push(f), setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { },
-    performance: { now: () => 0 }, URLSearchParams, Promise, Math, JSON, Date, console,
-    fetch: () => new Promise(() => { }), WebSocket: stub(), AudioContext: undefined, Image: stub(),
+    document: stub(),
+    navigator: { getGamepads: () => [], maxTouchPoints: 0 },
+    location: {
+      search: '',
+      hostname: 'localhost',
+      protocol: 'http:',
+      host: 'localhost',
+      href: 'http://localhost/',
+    },
+    localStorage: { getItem: () => null, setItem() {} },
+    innerWidth: 1280,
+    innerHeight: 800,
+    devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame: (f) => frames.push(f),
+    setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval: () => 0,
+    clearInterval() {},
+    performance: { now: () => 0 },
+    URLSearchParams,
+    Promise,
+    Math,
+    JSON,
+    Date,
+    console,
+    fetch: () => new Promise(() => {}),
+    WebSocket: stub(),
+    AudioContext: undefined,
+    Image: stub(),
   };
-  win.window = win; win.self = win;
-  const vm = require('vm');
-  vm.runInNewContext(require('fs').readFileSync(require('path').join(__dirname, '../public/game.js'), 'utf8'), vm.createContext(win));
+  win.window = win;
+  win.self = win;
+  vm.runInNewContext(await bundleClient(), vm.createContext(win));
   let drawn = 0;
-  for (; drawn < 120 && frames.length; drawn++) frames.shift()(16.7 * (drawn + 1));
+  for (; drawn < 120 && frames.length; drawn++) {
+    frames.shift()(16.7 * (drawn + 1));
+  }
   assert.strictEqual(drawn, 120, 'the frame loop stopped after ' + drawn + ' frames');
 });

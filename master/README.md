@@ -25,7 +25,7 @@ npx wrangler d1 execute gnuhl-servers --remote --file schema.sql
 npx wrangler deploy
 ```
 
-The deploy prints the Worker's address. It is set as `SERVER_LIST` in `public/game.js` and
+The deploy prints the Worker's address. It is set as `SERVER_LIST` in `public/client/net/peer.js` and
 `serverList` in `server.js`.
 
 To try it locally: `npx wrangler d1 execute gnuhl-servers --local --file schema.sql`, then

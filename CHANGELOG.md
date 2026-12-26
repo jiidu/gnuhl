@@ -4,6 +4,17 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.16
+
+- The code is easier to read and to change: `game.js` and `sim.js` are split into small ES modules,
+  repeated code is shared, names and numbers are explained, and Prettier formats everything. The
+  game itself plays, looks and sounds the same.
+- Joining a hosted game no longer fails now and then with "The host closed the game" on a slow
+  connection or computer.
+- The server no longer crashes on a malformed message.
+- The stats of a finished game no longer pop up in the menu after quitting during the celebration.
+- The server rules `STUN` and `SAVE_FAR` are gone: they never had any effect.
+
 ## 0.4.15
 
 - **Dash instead of sprint**: stamina and the stamina meter are gone. Without the puck, a press of
