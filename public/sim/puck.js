@@ -26,7 +26,8 @@ function trySteal(s, carrier, dt) {
       continue;
     }
     const canReach = distance(bladeOf(opponent), s.puck) < K.REACH + 1;
-    const chance = K.STEAL * (opponent.bot ? K.BOT_STEAL : 1) * dt;
+    const chance =
+      K.STEAL * (opponent.bot ? K.BOT_STEAL * s.skills[opponent.team].stealing : 1) * dt;
     if (canReach && Math.random() < chance) {
       s.puck.owner = opponent.i;
       carrier.windup = -1;

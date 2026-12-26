@@ -74,7 +74,8 @@ function saveChance(s, goalie, speed) {
     shareLeft *= Math.pow(1 - K.SCREEN, screens);
     beatenBy.push('screen');
   }
-  const chance = clamp(cleanSaveChance(s, goalie, speed) * shareLeft, 0.1, 0.985);
+  const skill = s.skills[goalie.team].goalie;
+  const chance = clamp(cleanSaveChance(s, goalie, speed) * shareLeft * skill, 0.1, 0.985);
   return { chance, beatenBy };
 }
 

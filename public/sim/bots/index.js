@@ -75,7 +75,7 @@ function decideOrRepeat(s, me) {
     return repeatDecision(ai);
   }
   const input = decide(s, me);
-  ai.coolT = K.BOT_THINK * (0.6 + Math.random() * 0.8);
+  ai.coolT = K.BOT_THINK * s.skills[me.team].thinking * (0.6 + Math.random() * 0.8);
   ai.lastInput = input;
   return input;
 }
