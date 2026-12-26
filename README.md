@@ -12,7 +12,8 @@
 **Open source hockey.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
 First to three goals wins. The game is about the feel: beautiful goals, dekes, saucer passes, tip-ins,
 big saves and bone-crushing hits. The players are gnus in six fur colours ("Players: humans" on the
-title screen switches to human players). Goalies are AI-controlled and empty slots are filled with bots.
+title screen switches to human players), and penguins play for the teams with a bird or wings in their
+name or logo, like the Pittsburgh Tux. Goalies are AI-controlled and empty slots are filled with bots.
 
 <p align="center"><img src="docs/gameplay.png" width="60%" alt="Gameplay: gnus on the ice in GnuTV"> <img src="docs/title.png" width="35%" alt="Title screen"></p>
 
@@ -34,6 +35,10 @@ Open **http://localhost:3000**.
 - **GnuTV**: watch a game between two random teams where every player is a bot.
 - **Multiplayer**: host a game for your friends in your browser tab, or join one from the list.
   See [Playing with friends](#playing-with-friends).
+
+**My player** on the title screen is your own character: gnu, human or penguin, the colour of the skin,
+fur or feathers, the stick, the tape on its blade, the number and the name. It is remembered in the
+browser. In multiplayer the others see your name, but the look only shows on your own screen for now.
 
 `npm run build` makes a single-file version, `dist/gnuhl.html`, that works without a server (bots only).
 Teams use real city names with made-up nicknames and their colours only. GnuHL is not affiliated
@@ -168,6 +173,7 @@ the server's name, version and player counts as JSON.
 
 ## Known limitations
 
+- In multiplayer the others do not see how you have customized your player.
 - No client-side prediction yet, so online play is laggy on a high ping.
 - A hosted game ends when the host closes the tab, and the host runs the game, so the game is
   only as fair and as steady as the host's browser.

@@ -15,8 +15,6 @@ export const COLORS = {
   kickPlate: '#fcbc3c', // the yellow strip at the foot of the boards
   glass: '#a4e4fc',
   shadow: '#c4ccd8',
-  stick: '#784810',
-  stickShade: '#4c2c08',
   ownPlayer: '#3cfc3c',
   darkBlood: '#a80020',
 };

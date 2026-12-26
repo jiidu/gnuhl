@@ -5,7 +5,8 @@ import { isTouchScreen } from '../canvas.js';
 import { $ } from '../dom.js';
 import { previewSprite } from '../graphics/sprites.js';
 import { startLocal } from '../modes.js';
-import { TEAM_DB, applyTeams, chosenTeams } from '../teams.js';
+import { TEAM_DB } from '../team-data.js';
+import { applyTeams, chosenTeams } from '../teams.js';
 import { show } from './screens.js';
 import { chosenName } from './title.js';
 

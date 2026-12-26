@@ -5,6 +5,7 @@ import { $ } from '../dom.js';
 import { isWaitingForPuckOff, skipIntro } from '../intro.js';
 import { leaveGame } from '../modes.js';
 import { game, isLocalGame, isSpectacle } from '../state.js';
+import { closeCharacterScreen, drawCharacterScreen, handleCharacterKey } from './character.js';
 import { refreshServers } from './server-list.js';
 import { drawTeamCards, handleTeamKey } from './team-select.js';
 
@@ -24,6 +25,10 @@ const SCREENS = {
   teams() {
     drawTeamCards();
     focus($('btn-start'));
+  },
+  character() {
+    drawCharacterScreen();
+    focus($('btn-look-done'));
   },
   servers() {
     $('mp-name').value = $('name').value;
@@ -67,6 +72,9 @@ export function toggleMenu() {
     case 'teams':
     case 'servers':
       show('menu');
+      break;
+    case 'character':
+      closeCharacterScreen();
       break;
     case 'stats':
       leaveGame();
@@ -112,12 +120,18 @@ function moveSelection(direction) {
   return true;
 }
 
+// Screens with keys of their own
+const SCREEN_KEYS = {
+  teams: handleTeamKey,
+  character: handleCharacterKey,
+};
+
 function handleKey(e) {
   if (!screen || e.target.tagName === 'INPUT') {
     return;
   }
   const isHandled =
-    (screen === 'teams' && handleTeamKey(e.code)) ||
+    SCREEN_KEYS[screen]?.(e.code) ||
     (e.code === 'ArrowDown' && moveSelection(1)) ||
     (e.code === 'ArrowUp' && moveSelection(-1));
   if (isHandled) {

@@ -20,7 +20,7 @@
   "scripts": {
     "start": "node server.js",
     "build": "node scripts/build.js",
-    "test": "node --test test/sim.test.js",
+    "test": "node --test test/sim.test.js test/client.test.js",
     "balance": "node test/balance/index.js",
     "version:patch": "node scripts/bump-version.js patch",
     "version:minor": "node scripts/bump-version.js minor",

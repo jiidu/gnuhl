@@ -10,7 +10,8 @@ import { closeNet } from './net/online.js';
 import { endReplay } from './replay.js';
 import { useState } from './simulation.js';
 import { game } from './state.js';
-import { TEAM_DB, applyTeams, chosenTeams } from './teams.js';
+import { TEAM_DB } from './team-data.js';
+import { applyTeams, chosenTeams } from './teams.js';
 
 const DEFAULT_RULES = { ...Sim.K };
 

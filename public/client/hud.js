@@ -3,12 +3,22 @@
 import { $, setText } from './dom.js';
 import { host } from './net/host.js';
 import { ping } from './net/online.js';
+import { ownLook } from './own-player.js';
 import { game } from './state.js';
 import { TEAMS, teamOf } from './teams.js';
 
-const NUMBERS = [19, 7, 2, 11]; // jersey numbers by slot
+const NUMBERS = [19, 7, 2, 11]; // the usual jersey numbers by slot
 
-export const jerseyNumber = (slot) => NUMBERS[slot];
+// The own player has the number he has chosen. A teammate who already had it takes the own
+// player's usual one instead.
+export function jerseyNumber(slot) {
+  const { mySlot } = game;
+  if (slot === mySlot) {
+    return ownLook.number;
+  }
+  const isMate = mySlot >= 0 && teamOf(slot) === teamOf(mySlot);
+  return isMate && NUMBERS[slot] === ownLook.number ? NUMBERS[mySlot] : NUMBERS[slot];
+}
 
 export function playerName(slot) {
   const name = game.view && game.view.n[slot];
