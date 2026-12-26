@@ -1,22 +1,14 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // The MY PLAYER screen: the player's own character, gear, number and name.
+import { CHARACTER_CHOICES, MAX_NUMBER, TEAMS_OWN, TONE_COUNT } from '../../look.js';
 import { cleanName } from '../../room.js';
 import { $ } from '../dom.js';
 import { characterOf, clearSprites, ownSprite } from '../graphics/sprites.js';
 import { stickColors } from '../graphics/stick.js';
-import {
-  CHARACTER_CHOICES,
-  MAX_NUMBER,
-  STICKS,
-  TAPES,
-  TEAMS_OWN,
-  TONE_COUNT,
-  changeOwnLook,
-  ownLook,
-} from '../own-player.js';
+import { STICKS, TAPES, changeOwnLook, ownLook } from '../own-player.js';
 import { show } from './screens.js';
 
-const ownCharacter = () => characterOf(0, true);
+const ownCharacter = () => characterOf(0, ownLook);
 
 const next = (index, direction, count) => (index + direction + count) % count;
 
@@ -64,7 +56,7 @@ function drawPreview(canvasId, facing) {
   const canvas = $(canvasId);
   const target = canvas.getContext('2d');
   const sprite = ownSprite(facing);
-  const colors = stickColors(true);
+  const colors = stickColors(ownLook);
   const fill = (color, x, y, width, height) => {
     target.fillStyle = color;
     target.fillRect(x, y, width, height);

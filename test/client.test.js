@@ -1,6 +1,7 @@
 // GnuHL – automated checks for the parts of the client that need no browser. Run with: npm test
 import test from 'node:test';
 import assert from 'node:assert';
+import { STICK_COUNT, TAPE_COUNT } from '../public/look.js';
 import { TEAM_DB } from '../public/client/team-data.js';
 
 // A stand-in for the browser's storage. The modules read it when they load, so it is filled first.
@@ -15,7 +16,7 @@ Object.defineProperty(globalThis, 'localStorage', {
     setItem: (key, value) => stored.set(key, value),
   },
 });
-const { changeOwnLook, ownLook } = await import('../public/client/own-player.js');
+const { STICKS, TAPES, changeOwnLook, ownLook } = await import('../public/client/own-player.js');
 const Story = await import('../public/client/story.js');
 
 const indexOf = (abbr) => TEAM_DB.findIndex((team) => team.abbr === abbr);
@@ -32,6 +33,11 @@ test('a saved player with impossible settings gets the defaults for them only', 
   assert.strictEqual(ownLook.tape, 2);
   assert.strictEqual(ownLook.number, 19);
   assert.strictEqual(ownLook.stick, 0);
+});
+
+test('there is a colour for every stick and tape that a look may have', () => {
+  assert.strictEqual(STICKS.length, STICK_COUNT);
+  assert.strictEqual(TAPES.length, TAPE_COUNT);
 });
 
 test('changes to the own player are checked and remembered', () => {

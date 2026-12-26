@@ -3,6 +3,7 @@
 import { CALL_SHOT, PLAYER } from '../../sim.js';
 import { ctx } from '../canvas.js';
 import { COLORS } from '../colors.js';
+import { lookOf } from '../looks.js';
 import { game } from '../state.js';
 import { TEAMS, teamOf } from '../teams.js';
 import { toPixel } from './camera.js';
@@ -15,8 +16,6 @@ import { drawRaisedStick, drawStick, stickColors } from './stick.js';
 
 const SPRITE_WIDTH = 24;
 const HALF_WIDTH = SPRITE_WIDTH / 2;
-
-const isOwn = (slot) => slot === game.mySlot;
 
 // A snapshot carries a player as an array to keep the messages short; this gives the numbers names
 const readPlayer = (data) => ({
@@ -51,7 +50,7 @@ function drawFallen(player, slot, px, py) {
     lean: 0,
     hasHelmet: player.hasHelmet,
     isFlipped: false,
-    isOwn: isOwn(slot),
+    look: lookOf(slot),
   });
   ctx.save();
   ctx.translate(px, py - 6);
@@ -86,7 +85,7 @@ function drawFaceDamage(slot, left, top, isFlipped) {
     const x = left + (isFlipped ? SPRITE_WIDTH - 1 - column : column);
     fillBox(color, x, top + row, 1, 1);
   };
-  const { toothRow } = characterOf(teamOf(slot), isOwn(slot));
+  const { toothRow } = characterOf(teamOf(slot), lookOf(slot));
   for (const column of TOOTH_COLUMNS.slice(0, missingTeeth)) {
     dot(COLORS.black, column, toothRow);
   }
@@ -145,15 +144,15 @@ function drawStanding(player, slot, legs, { px, py, isCelebrating }) {
     lean: player.lean,
     hasHelmet: player.hasHelmet,
     isFlipped,
-    isOwn: isOwn(slot),
+    look: lookOf(slot),
   });
   const left = px - HALF_WIDTH;
   const top = py - sprite.height + 1;
   const drawTheStick = () => {
     if (isCelebrating) {
-      drawRaisedStick(TEAMS[team], stickColors(isOwn(slot)), px, top, isFlipped);
+      drawRaisedStick(TEAMS[team], stickColors(lookOf(slot)), px, top, isFlipped);
     } else {
-      drawStick(player, stickColors(isOwn(slot)), px, py);
+      drawStick(player, stickColors(lookOf(slot)), px, py);
     }
   };
   if (isSeenFromBehind) {

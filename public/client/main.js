@@ -11,6 +11,7 @@ import { updateMessages, updateScoreboard, updateStatusLine } from './hud.js';
 import { initInput, readInput, takeInput } from './input/input.js';
 import { initTouch, updateTouch } from './input/touch.js';
 import { holdFaceoff, initIntro, updateIntro, updateNetCountdown } from './intro.js';
+import { lookOf } from './looks.js';
 import { initCharacterScreen } from './menus/character.js';
 import { initScreens, show } from './menus/screens.js';
 import { initServerList } from './menus/server-list.js';
@@ -152,6 +153,9 @@ window.__gnuhl = {
   },
   get slot() {
     return game.mySlot;
+  },
+  get looks() {
+    return [0, 1, 2, 3].map(lookOf);
   },
   get hosting() {
     return describeHosting();

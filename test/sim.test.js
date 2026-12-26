@@ -175,7 +175,8 @@ test('rooms fill home, away, home, away; spectators move up; snapshots go to eve
   assert.ok(!r.state.players[2].bot && r.state.players[2].name === 'P2');
   Room.leave(r, c[1]); // P2 leaves slot 2, the spectator P5 takes it
   assert.strictEqual(c[4].slot, 2);
-  assert.deepStrictEqual(c[4].got.at(-1), { t: 'slot', slot: 2 });
+  const slotMessages = c[4].got.filter((m) => m.t === 'slot');
+  assert.deepStrictEqual(slotMessages, [{ t: 'slot', slot: 2 }]);
   Room.leave(r, c[0]); // nobody waiting: a bot takes slot 0
   assert.ok(r.state.players[0].bot);
   Room.input(r, c[2], { mx: 5, shoot: true }); // clamped, and the tap is remembered
@@ -201,11 +202,34 @@ test('a room answers pings, and odd messages do no harm', () => {
   const sent = [];
   const client = { name: 'P', send: (text) => sent.push(JSON.parse(text)), isOpen: () => true };
   Room.join(room, client, 0);
+  sent.length = 0; // what it got for joining
   Room.receive(room, client, { t: 'in', i: null });
   Room.receive(room, client, { t: 'ping', ts: 'now' });
   Room.receive(room, client, { t: 'ping', ts: 42 });
   assert.deepStrictEqual(sent, [{ t: 'pong', ts: 42 }]);
   assert.strictEqual(room.inputs[0], null);
+});
+
+test('everybody in a room gets the looks of the players, checked, when the players change', () => {
+  const room = Room.create('LOOKS');
+  const join = (look) => {
+    const client = { name: 'P', look, looks: null, isOpen: () => true };
+    client.send = (text) => {
+      const message = JSON.parse(text);
+      client.looks = message.t === 'looks' ? message.looks : client.looks;
+    };
+    Room.join(room, client, 1);
+    return client;
+  };
+  const first = join({ character: 'penguin', number: 87, tone: 2, stick: 3, tape: 1 });
+  const second = join({ character: '<b>', number: 1e9, extra: 'x'.repeat(1000) });
+  const third = join(undefined); // an older browser
+  const usual = { character: 'team', tone: null, stick: 0, tape: 0, number: 19 };
+  const penguin = { character: 'penguin', tone: 2, stick: 3, tape: 1, number: 87 };
+  assert.deepStrictEqual(first.looks, [penguin, null, usual, null]);
+  assert.deepStrictEqual(third.looks, first.looks);
+  Room.leave(room, first); // a bot takes over
+  assert.deepStrictEqual(second.looks, [null, null, usual, null]);
 });
 
 test('the flood guard allows a number of messages a second, then a fresh start', () => {

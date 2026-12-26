@@ -5,9 +5,11 @@ import { $, escapeHtml } from '../dom.js';
 import { handleEvent } from '../events.js';
 import { banner, toast } from '../hud.js';
 import { cancelCountdown } from '../intro.js';
+import { forgetLooks, useLooks } from '../looks.js';
 import { hideScreens } from '../menus/screens.js';
 import { closeStats } from '../menus/stats-screen.js';
 import { leaveGame, useServerRules } from '../modes.js';
+import { lookToSend } from '../own-player.js';
 import { game } from '../state.js';
 import { TEAMS, teamOf } from '../teams.js';
 import { stopHost } from './host.js';
@@ -34,6 +36,7 @@ export function closeNet() {
     game.socket = null;
   }
   clearSnapshots();
+  forgetLooks();
   ping = -1;
   stopHost();
 }
@@ -47,7 +50,12 @@ export function startOnline({ name, room, server, password }) {
   closeNet();
   game.roomCode = room;
   $('status').textContent = 'Connecting to room ' + room + '…';
-  const query = new URLSearchParams({ v: Sim.PROTOCOL, room, name });
+  const query = new URLSearchParams({
+    v: Sim.PROTOCOL,
+    room,
+    name,
+    look: JSON.stringify(lookToSend()),
+  });
   if (password) {
     query.set('pw', password);
   }
@@ -104,6 +112,7 @@ export function attachSocket(socket, { failure = NO_CONNECTION, onWelcome } = {}
       addSnapshot(message.s);
       message.e?.forEach(handleEvent);
     },
+    looks: (message) => useLooks(message.looks),
     // A player left and this spectator takes their place
     slot: (message) => takeSlot(message.slot),
     pong(message) {

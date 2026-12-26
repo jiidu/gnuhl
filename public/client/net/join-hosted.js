@@ -4,6 +4,7 @@
 import * as Room from '../../room.js';
 import * as Sim from '../../sim.js';
 import { $ } from '../dom.js';
+import { lookToSend } from '../own-player.js';
 import { game } from '../state.js';
 import { attachSocket, closeNet } from './online.js';
 import { openPeer, openSignaling, sendJson } from './peer.js';
@@ -57,7 +58,13 @@ function openHostSocket(gameId, name, password) {
     channel = e.channel;
     channel.onopen = () => {
       socket.readyState = WebSocket.OPEN;
-      sendJson(channel, { t: 'hello', v: Sim.PROTOCOL, name, pw: password });
+      sendJson(channel, {
+        t: 'hello',
+        v: Sim.PROTOCOL,
+        name,
+        pw: password,
+        look: lookToSend(),
+      });
       socket.onopen?.();
       signaling.close(); // the setup is done; the game runs over the channel
     };

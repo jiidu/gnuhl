@@ -6,6 +6,7 @@
 //
 // A client is any object with { name, send(text), isOpen() }; the room gives it a slot
 // (0..3 = player, -1 = spectator). Messages are the same JSON over a WebSocket or a WebRTC channel.
+import { cleanLook } from './look.js';
 import * as Sim from './sim.js';
 
 export const SLOT_ORDER = [0, 2, 1, 3]; // fill the teams evenly: home, away, home, away
@@ -104,6 +105,29 @@ function giveSlot(room, client, slot) {
   Object.assign(room.state.players[slot], { bot: false, name: client.name });
 }
 
+// What the customized players look like, by slot; null for a bot and for a player who did not say
+export function looksOf(room) {
+  const looks = room.state.players.map(() => null);
+  for (const { slot, look } of room.clients) {
+    if (slot >= 0 && look) {
+      looks[slot] = cleanLook(look);
+    }
+  }
+  return looks;
+}
+
+// Everybody gets the looks whenever the players change. Browsers that do not know the message skip
+// it, so it needs no new PROTOCOL.
+function sendLooks(room) {
+  const message = JSON.stringify({ t: 'looks', looks: looksOf(room) });
+  for (const client of room.clients) {
+    if (client.isOpen()) {
+      client.send(message);
+    }
+  }
+}
+
+// client: { name, look (optional, see look.js), send(text), isOpen() }. It gets a slot here.
 // The first free player slot, else a spectator. Returns the slot, or null when the room is full.
 export function join(room, client, maxSpectators) {
   const clients = [...room.clients];
@@ -116,6 +140,7 @@ export function join(room, client, maxSpectators) {
     return null;
   }
   room.clients.add(client);
+  sendLooks(room);
   return client.slot;
 }
 
@@ -132,10 +157,12 @@ export function leave(room, client) {
   const next = [...room.clients].find((other) => !isPlayer(other) && other.isOpen());
   if (!next) {
     Object.assign(room.state.players[slot], { bot: true, name: '' });
+    sendLooks(room);
     return null;
   }
   giveSlot(room, next, slot);
   next.send(JSON.stringify({ t: 'slot', slot }));
+  sendLooks(room);
   return next;
 }
 

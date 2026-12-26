@@ -1,8 +1,9 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // Turns the text sprites into canvases: who plays as which character, in which colours and with
 // which number.
+import { TEAMS_OWN } from '../../look.js';
 import { jerseyNumber } from '../hud.js';
-import { TEAMS_OWN, ownLook } from '../own-player.js';
+import { ownLook } from '../own-player.js';
 import { TEAMS } from '../teams.js';
 import { CHARACTERS, GOALIE_PADDING } from './characters.js';
 import { drawText, textWidth } from './pixels.js';
@@ -25,17 +26,17 @@ export function setGnus(on) {
 
 const teamCharacter = (team) => TEAMS[team].team.character ?? (gnus ? 'gnu' : 'human');
 
-// isOwn: the player's own character, who looks the way he has chosen
-export function characterOf(team, isOwn) {
-  const hasChosen = isOwn && ownLook.character !== TEAMS_OWN;
-  return CHARACTERS[hasChosen ? ownLook.character : teamCharacter(team)];
+// look: what a customized player has chosen (see look.js), or null for the others
+export function characterOf(team, look) {
+  const hasChosen = look && look.character !== TEAMS_OWN;
+  return CHARACTERS[hasChosen ? look.character : teamCharacter(team)];
 }
 
 // The colours of a sprite: what each letter of the text sprites means
-function paletteFor(team, person, isOwn = false) {
+function paletteFor(team, person, look = null) {
   const kit = TEAMS[team];
-  const character = characterOf(team, isOwn);
-  const tone = (isOwn ? ownLook.tone : null) ?? character.usualTone(person);
+  const character = characterOf(team, look);
+  const tone = look?.tone ?? character.usualTone(person);
   return {
     K: '#000', // outline
     T: '#fcfcfc', // teeth and the white of the eyes
@@ -110,17 +111,19 @@ function paintSprite(rows, palette, { isFlipped = false, number = null } = {}) {
   return sprite;
 }
 
-// facing: 'front' or 'back'. legs: a key of LEGS. lean: -1, 0 or 1. isOwn: see characterOf.
+// facing: 'front' or 'back'. legs: a key of LEGS. lean: -1, 0 or 1. look: see
+// characterOf.
 export function skaterSprite(options) {
-  const { team, slot, facing, legs, lean, hasHelmet, isFlipped, isOwn } = options;
+  const { team, slot, facing, legs, lean, hasHelmet, isFlipped, look } = options;
   const usualNumber = facing === 'back' ? jerseyNumber(slot) : null;
-  const number = facing === 'back' && isOwn ? ownLook.number : usualNumber;
-  const key = ['skater', team, slot, facing, legs, lean, hasHelmet, isFlipped, isOwn, number];
+  const number = facing === 'back' && look ? look.number : usualNumber;
+  const lookKey = look && `${look.character} ${look.tone}`;
+  const key = ['skater', team, slot, facing, legs, lean, hasHelmet, isFlipped, lookKey, number];
   return cached(key.join(), () => {
-    const { sprites, putHelmet } = characterOf(team, isOwn);
+    const { sprites, putHelmet } = characterOf(team, look);
     const body = hasHelmet ? putHelmet(sprites[facing], facing, 0) : sprites[facing];
     const rows = [...leanRows(body, lean), ...LEGS[legs]];
-    return paintSprite(rows, paletteFor(team, slot, isOwn), { isFlipped, number });
+    return paintSprite(rows, paletteFor(team, slot, look), { isFlipped, number });
   });
 }
 
@@ -132,7 +135,7 @@ export const goaliePalette = (net) =>
 export function goalieSprite(net, isButterfly) {
   return cached(['goalie', net, isButterfly].join(), () => {
     const facing = net === 0 ? 'front' : 'back';
-    const { sprites, putHelmet } = characterOf(goalieTeam(net), false);
+    const { sprites, putHelmet } = characterOf(goalieTeam(net), null);
     const { goalieFront, goalieBack, butterflyFront, butterflyBack } = sprites;
     const standing = net === 0 ? goalieFront : goalieBack;
     const kneeling = net === 0 ? butterflyFront : butterflyBack;
@@ -150,9 +153,9 @@ export const previewSprite = (side) =>
     team: side,
     slot: side === 0 ? 0 : 3,
     facing: 'front',
-    isOwn: !side,
+    look: side === 0 ? ownLook : null,
   });
 
 // The player's own character in the home team's gear
 export const ownSprite = (facing) =>
-  skaterSprite({ ...STANDING, team: 0, slot: 0, facing, isOwn: true });
+  skaterSprite({ ...STANDING, team: 0, slot: 0, facing, look: ownLook });

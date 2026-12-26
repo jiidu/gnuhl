@@ -196,6 +196,7 @@ wss.on('connection', (ws, req) => {
     ip,
     slot: -1,
     name: Room.cleanName(url.searchParams.get('name'), id, config.bannedWords),
+    look: Room.parseMessage(url.searchParams.get('look')),
     room,
     isFlooding: Room.createFloodGuard(config.messagesPerSecond),
     send: (text) => ws.send(text),

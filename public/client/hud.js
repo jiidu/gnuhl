@@ -1,24 +1,21 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // Scoreboard, messages on the ice and the status line.
 import { $, setText } from './dom.js';
+import { lookOf } from './looks.js';
 import { host } from './net/host.js';
 import { ping } from './net/online.js';
-import { ownLook } from './own-player.js';
 import { game } from './state.js';
 import { CHAPTER_COUNT, story } from './story.js';
 import { TEAMS, teamOf } from './teams.js';
 
 const NUMBERS = [19, 7, 2, 11]; // the usual jersey numbers by slot
 
-// The own player has the number he has chosen. A teammate who already had it takes the own
-// player's usual one instead.
+// A customized player has the number he has chosen. If it is his bot teammate's usual one, the
+// teammate takes his instead.
 export function jerseyNumber(slot) {
-  const { mySlot } = game;
-  if (slot === mySlot) {
-    return ownLook.number;
-  }
-  const isMate = mySlot >= 0 && teamOf(slot) === teamOf(mySlot);
-  return isMate && NUMBERS[slot] === ownLook.number ? NUMBERS[mySlot] : NUMBERS[slot];
+  const mateSlot = slot ^ 1; // 0 and 1, 2 and 3
+  const isTaken = lookOf(mateSlot)?.number === NUMBERS[slot];
+  return lookOf(slot)?.number ?? NUMBERS[isTaken ? mateSlot : slot];
 }
 
 export function playerName(slot) {
