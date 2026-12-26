@@ -17,7 +17,9 @@ npm run build      # single-file version into dist/gnuhl.html
 
 - `public/sim.js` is the game itself: physics, rules, goalies and bots. It runs both in the
   browser and on the server, so keep it free of browser- and Node-only APIs.
-- `public/game.js` is everything the player sees and hears: drawing, sound, menus and input.
+- `public/client/` is everything the player sees and hears. `main.js` starts the game and runs the
+  frame loop, `state.js` is the state the parts share, and the rest is split by subject:
+  `graphics/`, `audio/`, `input/`, `menus/` and `net/`.
 - `public/room.js` is one online game room: player places, bots, spectators and snapshots.
   The server and a browser that hosts a game (HOST) both run it.
 - `server.js` is the online server. It runs `sim.js` and is the referee in online games.

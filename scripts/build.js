@@ -9,7 +9,7 @@ import { bundleClient } from './bundle-client.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
-const GAME_TAG = '<script type="module" src="game.js"></script>';
+const GAME_TAG = '<script type="module" src="client/main.js"></script>';
 
 async function inlineGame(html) {
   if (!html.includes(GAME_TAG)) {

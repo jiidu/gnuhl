@@ -96,7 +96,7 @@ back and go to the net: in front of it your stick is down for the tip by itself.
 
 ```
 public/sim.js     Game logic: physics, goalies, bots (same code in the browser and on the server)
-public/game.js    Browser: renderer, controls, HUD, sound, replays, networking
+public/client/    Browser: graphics, sound, input, menus, replays, networking (starts from main.js)
 server.js         Node server: serves the page and runs online rooms over WebSocket
 public/room.js    A game room: slots, bots, spectators (shared by server.js and the HOST browser)
 master/           Server list and meeting point for HOST games: a Cloudflare Worker

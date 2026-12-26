@@ -384,8 +384,8 @@ test('a body check needs a dash into the man or a head-on crash; a plain bump is
   assert.strictEqual(crash(false, true), true);
 });
 
-test('game.js starts and draws frames in a stand-in browser without errors', async () => {
-  // Every DOM and canvas call goes to a stub that accepts anything, so only mistakes in game.js
+test('the browser game starts and draws frames in a stand-in browser without errors', async () => {
+  // Every DOM and canvas call goes to a stub that accepts anything, so only mistakes in the game
   // itself (a missing function, a misspelt variable) can throw.
   const stub = () =>
     new Proxy(function () {}, {
