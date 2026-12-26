@@ -4,6 +4,11 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.17
+
+- The goalie clears a slow puck at his feet also after he has caught one with the glove. Before,
+  he left such pucks alone until the next faceoff.
+
 ## 0.4.16
 
 - The code is easier to read and to change: `game.js` and `sim.js` are split into small ES modules,
