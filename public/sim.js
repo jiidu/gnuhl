@@ -8,6 +8,6 @@ export { step } from './sim/game.js';
 export { SKATE } from './sim/poses.js';
 export { GOALS, L, LAYOUT, MID, POST_L, POST_R, R, W } from './sim/rink.js';
 export { applyRules, K, RULE_KEYS, STEP_SECONDS } from './sim/rules.js';
-export { PLAYER, snapshot } from './sim/snapshot.js';
+export { CALL_SHOT, PLAYER, snapshot } from './sim/snapshot.js';
 export { createState, EMPTY, faceoff } from './sim/state.js';
 export { PROTOCOL, VERSION } from './sim/version.js';

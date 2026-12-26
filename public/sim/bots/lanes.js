@@ -3,6 +3,7 @@
 // Works based on GnuHL must keep the attribution "Based on GnuHL by JP Hakoluoto".
 // What a bot sees on the ice.
 import { distance, pointAlong, shareAlong } from '../geometry.js';
+import { K } from '../rules.js';
 import { opponentsOf } from '../state.js';
 
 const LANE_WIDTH = 8;
@@ -19,6 +20,36 @@ export function isLaneOpen(s, player, target) {
     return !isBetween || distance(pointAlong(s.puck, target, share), opponent) >= LANE_WIDTH;
   });
 }
+
+const PASS_LEAD = 0.35; // seconds; a pass goes this much ahead of the receiver, see passToTeammate
+const STICK_REACH = 12; // a defender this close to the puck's way gets his stick on it
+const DEFENDER_SPEED = 26; // rink units per second that a defender gains towards the puck
+
+// Would a pass get to the teammate? Looks at where everybody is by the time the puck passes them.
+export function isPassSafe(s, mate) {
+  const target = { x: mate.x + mate.vx * PASS_LEAD, z: mate.z + mate.vz * PASS_LEAD };
+  const flightSeconds = distance(s.puck, target) / K.PASS_V;
+  return opponentsOf(s, mate).every((opponent) => {
+    if (opponent.stun > 0) {
+      return true;
+    }
+    const seconds = Math.max(0, Math.min(1, shareAlong(opponent, s.puck, target))) * flightSeconds;
+    const later = {
+      x: opponent.x + opponent.vx * seconds,
+      z: opponent.z + opponent.vz * seconds,
+    };
+    const share = Math.max(0, Math.min(1, shareAlong(later, s.puck, target)));
+    const reach = STICK_REACH + share * flightSeconds * DEFENDER_SPEED;
+    return distance(pointAlong(s.puck, target, share), later) > reach;
+  });
+}
+
+export const distanceToOpponent = (s, player) =>
+  Math.min(
+    ...opponentsOf(s, player)
+      .filter((opponent) => opponent.stun <= 0)
+      .map((opponent) => distance(opponent, player)),
+  );
 
 // How far out from the goal line that the bot attacks; negative = behind it
 export const depthOf = (bot, body) => (body.z - bot.goal.z) * bot.goal.dir;

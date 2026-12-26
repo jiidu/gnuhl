@@ -141,7 +141,6 @@ const REACTIONS = {
     toastOneOf(['POST!', 'IRON!', 'PING!']);
     growl('hah', 0.8);
   },
-  call: () => growl('bark'),
   spin: () => toastOneOf(['SPIN-O-RAMA!', 'SPIN MOVE!', 'WHAT A SPIN!']),
 };
 

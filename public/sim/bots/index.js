@@ -10,10 +10,9 @@ import { toUnit } from '../geometry.js';
 import { GOALS } from '../rink.js';
 import { K, STEP_SECONDS } from '../rules.js';
 import { teammateOf } from '../state.js';
-import { isLaneOpen } from './lanes.js';
 import { currentPlay } from './plays.js';
 import { celebrate } from './steering.js';
-import { playWithPuck, startPass } from './with-puck.js';
+import { playWithPuck } from './with-puck.js';
 import { playWithoutPuck } from './without-puck.js';
 
 const HANDLING_SPEED = 12; // radians per second of the blade's swing from side to side
@@ -53,23 +52,6 @@ function decide(s, me) {
     playWithoutPuck(s, bot);
   }
   return input;
-}
-
-// A human teammate called for the puck: always give it, at once. Saucer it if someone is in the
-// lane.
-function answerCall(s, me) {
-  const { ai } = me;
-  const mate = teammateOf(s, me);
-  const isCalled = !mate.bot && mate.callPassT > 0 && mate.stun <= 0;
-  if (s.phase !== 'play' || !isCalled || me.stun > 0 || ai.passT > 0) {
-    return;
-  }
-  me.windup = -1;
-  ai.windupT = -1;
-  ai.coolT = 0;
-  ai.dekeShotT = 0;
-  mate.callPassT = 0;
-  startPass(ai, !isLaneOpen(s, me, mate));
 }
 
 function lungeAtFake(me) {
@@ -117,9 +99,6 @@ export function botInput(s, slot) {
     ai.coolT = 0;
   }
   ai.hadPuck = hasPuck;
-  if (hasPuck) {
-    answerCall(s, me);
-  }
   if (ai.fooledT > 0) {
     return lungeAtFake(me);
   }

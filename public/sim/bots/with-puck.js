@@ -7,7 +7,14 @@ import { distance } from '../geometry.js';
 import { MID } from '../rink.js';
 import { K, STEP_SECONDS } from '../rules.js';
 import { bladeOf } from '../state.js';
-import { depthOf, findBlocker, isInZone, isLaneOpen } from './lanes.js';
+import {
+  depthOf,
+  distanceToOpponent,
+  findBlocker,
+  isInZone,
+  isLaneOpen,
+  isPassSafe,
+} from './lanes.js';
 import { PLAY, WITH_HUMAN, spotAt } from './plays.js';
 import { isNear, settleAt, skateToNet, skateTowards } from './steering.js';
 
@@ -19,7 +26,7 @@ const chance = (probability) => Math.random() < probability;
 
 // ---- Actions. Each returns true, for "decided". ----
 
-export function startPass(ai, isSaucer) {
+function startPass(ai, isSaucer) {
   ai.passT = isSaucer ? SAUCER_SECONDS : TAP_SECONDS;
 }
 
@@ -118,7 +125,7 @@ function lookAround(s, bot) {
     heldFor: s.t - ai.gotPuckAt,
     hasAngle: depth > 6 && offCenter < 12 + depth * 0.75, // sees enough of the net to shoot
     isShotOpen: isLaneOpen(s, me, { x: MID, z: goal.z }),
-    canPass: mate.stun <= 0 && isLaneOpen(s, me, mate),
+    canPass: mate.stun <= 0 && (mate.bot ? isLaneOpen(s, me, mate) : isPassSafe(s, mate)),
     isMateAtNet: mate.stun <= 0 && mateDepth > 4 && mateDepth < 30 && Math.abs(mate.x - MID) < 16,
   };
 }
@@ -249,7 +256,8 @@ const isInFrontOfGoalie = (bot, view) =>
 
 // Pressed hard, any open pass to the partner will do
 function passUnderPressure(bot, view) {
-  if (!view.isPressed || bot.play.kind === PLAY.DANGLE || bot.mate.stun > 0) {
+  const isUseless = bot.play.kind === PLAY.DANGLE || bot.play.kind === WITH_HUMAN;
+  if (!view.isPressed || isUseless || bot.mate.stun > 0) {
     return false;
   }
   if (view.canPass) {
@@ -293,10 +301,53 @@ function playSecondHalf(s, bot, view) {
   return false;
 }
 
-// With a human teammate: wait at the point for him to get to the net, then shoot for his stick
+// ---- With a human teammate ----
+// The bot itself decides when to pass. It passes a lot, but only when the pass makes sense, and now
+// and then it keeps the puck until the human is in front of the net for a tip.
+
+const TIP_WAIT_SHARE = 0.35; // share of the bot's possessions in which it waits for that
+const LONGEST_TIP_WAIT = 3; // seconds
+const FIRST_LOOK = 0.4; // no pass sooner than this, or the puck only bounces between the two
+const PASS_RANGE = { min: 18, max: 130 };
+const CLOSING_IN_DISTANCE = 42; // later, with a stick in the way, half of the passes fail
+const COVERED_DISTANCE = 14; // an opponent this close to the human would get the puck
+
+// How good a pass to the human would be, as the chance to give it in one decision; 0 = a bad pass
+function passValue(s, bot, view) {
+  const { me, mate } = bot;
+  const apart = distance(me, mate);
+  const isInRange = apart > PASS_RANGE.min && apart < PASS_RANGE.max;
+  if (!view.canPass || !isInRange || distanceToOpponent(s, mate) < COVERED_DISTANCE) {
+    return 0;
+  }
+  if (distanceToOpponent(s, me) < CLOSING_IN_DISTANCE) {
+    return 0.6; // draws the defender in and gives it to the free man before he is on the puck
+  }
+  const isAhead = view.mateDepth > 4 && view.mateDepth < view.depth - 8;
+  const isAcross = view.mateDepth > 4 && view.mateDepth < 60 && Math.abs(me.x - mate.x) > 30;
+  if (isAhead || (view.inZone && isAcross)) {
+    return 0.45; // a better place than the bot's own, or a chance for a one-timer
+  }
+  return view.inZone && view.mateDepth < 90 ? 0.15 : 0.06; // keeps the puck moving
+}
+
+function passToHuman(s, bot, view) {
+  const { ai, mate } = bot;
+  if (mate.bot || view.heldFor < FIRST_LOOK) {
+    return false;
+  }
+  const isWaiting = ai.waitsForTip && view.inZone && view.heldFor < LONGEST_TIP_WAIT;
+  if (isWaiting && !view.isPressed) {
+    return false;
+  }
+  return chance(passValue(s, bot, view)) && pass(bot);
+}
+
+// Waits at the point for the human to get to the net, then shoots for his stick
 function waitForHuman(s, bot, view) {
-  const isWaiting = bot.play?.kind === WITH_HUMAN && view.inZone && view.depth > 55;
-  if (!isWaiting || view.isMateAtNet || view.heldFor >= 2.5) {
+  const isAtPoint = bot.play?.kind === WITH_HUMAN && view.inZone && view.depth > 55;
+  const isWaiting = isAtPoint && bot.ai.waitsForTip && view.heldFor < LONGEST_TIP_WAIT;
+  if (!isWaiting || view.isMateAtNet) {
     return false;
   }
   settleAt(bot, spotAt(bot.goal, bot.me.x < MID ? -1 : 1, 28, 72));
@@ -326,10 +377,10 @@ function passForward(s, bot, view) {
     bot.input.deke = true;
     return false;
   }
-  if (mateDepth < depth - 15 && chance(0.1)) {
+  if (bot.mate.bot && mateDepth < depth - 15 && chance(0.1)) {
     return pass(bot, { isSaucer: true }); // over the blocker
   }
-  return canPass && chance(0.06) && pass(bot);
+  return bot.mate.bot && canPass && chance(0.06) && pass(bot);
 }
 
 function skateForward(s, bot, { blocker }) {
@@ -345,6 +396,7 @@ const DECISIONS = [
   shootOneTimer,
   shootFromPoint,
   shootFromClose,
+  passToHuman,
   doTricks,
   playFirstHalf,
   playSecondHalf,
@@ -361,6 +413,7 @@ export function playWithPuck(s, bot) {
   }
   if (bot.ai.gotPuckAt < 0) {
     bot.ai.gotPuckAt = s.t;
+    bot.ai.waitsForTip = !bot.mate.bot && chance(TIP_WAIT_SHARE);
   }
   const view = lookAround(s, bot);
   DECISIONS.some((decide) => decide(s, bot, view));

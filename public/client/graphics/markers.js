@@ -1,5 +1,5 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// Marks on top of the game: the own player's arrow, names, calls, the button's meter and the
+// Marks on top of the game: the own player's arrow, names, the call for a shot, the button's meter and the
 // crosshair.
 import { K } from '../../sim.js';
 import { VIEW_HEIGHT, VIEW_WIDTH, ctx } from '../canvas.js';
@@ -20,20 +20,16 @@ export function drawOwnMarker(x, y) {
   }
 }
 
-const CALLS = {
-  1: { text: 'PASS!', color: COLORS.white },
-  2: { text: 'SHOOT!', color: COLORS.yellow },
-};
-
-export function drawCallBubble(call, x, y) {
-  const { text, color } = CALLS[call];
+// Over a player who stands in front of the net with the stick down for a tip
+export function drawShootBubble(x, y) {
+  const text = 'SHOOT!';
   const width = textWidth(text) + 6;
   const left = x - Math.floor(width / 2);
   const top = y - 11;
   fillBox(COLORS.black, left - 1, top - 1, width + 2, 9);
   fillBox(COLORS.black, x - 1, top + 8, 3, 2);
-  fillBox(color, left, top, width, 7);
-  fillBox(color, x, top + 7, 1, 2);
+  fillBox(COLORS.yellow, left, top, width, 7);
+  fillBox(COLORS.yellow, x, top + 7, 1, 2);
   drawText(text, left + 3, top + 1, COLORS.black);
 }
 

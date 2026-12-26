@@ -3,7 +3,7 @@
 //   left thumb, anywhere on the left half: a thumbstick for skating
 //   right thumb, anywhere on the right half: moves the stick (and aims) the way the finger goes
 //   A: the button. With the puck: a short tap = pass, a little longer = shot, a long hold =
-//      slapshot. Without it: a dash (into a man: a body check), or a call for a pass.
+//      slapshot. Without it: a dash (into a man: a body check).
 //   Gestures with the right thumb, with the puck:
 //      a quick flick = a shot (a saucer pass if flicked at a teammate) in the flick's direction
 //      pull back away from the goal, then flick = a slapshot
@@ -119,7 +119,7 @@ function readStickGestures(thumb, time) {
     if (hasPuck()) {
       flickShot(movement.x, movement.y);
     } else if (towardsGoal(movement.y, movement.length) > 0.25) {
-      tapButton(); // without the puck: a dash, or a call for a pass
+      tapButton(); // without the puck: a dash
     }
   } else if (movement.speed < FLICK_OVER_SPEED) {
     touch.flicked = false;

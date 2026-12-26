@@ -1,6 +1,6 @@
 // GnuHL – gameplay balance measurements (not pass/fail). Run with: npm run balance
 // Each script plays thousands of short headless situations and prints percentages.
-for (const name of ['shots', 'deke', 'bots', 'rush', 'callpass', 'tip', 'onetimer', 'feed']) {
+for (const name of ['shots', 'deke', 'bots', 'rush', 'teampass', 'tip', 'onetimer', 'feed']) {
   console.log(`\n== ${name} ==`);
   await import(`./${name}.js`);
 }

@@ -70,7 +70,7 @@ someone else host.
 |---|---|
 | **WASD / arrows** | Skate. |
 | **Mouse** | Move the stick and aim; the puck follows the blade. A quick sweep is a deke. |
-| **Left button** | The one button. With the puck, aimed with the mouse: short tap = pass along the ice, a bit longer = shot (a saucer pass when aimed at a teammate), long = slapshot. Without it: a dash, once a second, with the stick out; a dash into an opponent (or a head-on crash) is a body check. When a teammate has the puck it calls for a pass. |
+| **Left button** | The one button. With the puck, aimed with the mouse: short tap = pass along the ice, a bit longer = shot (a saucer pass when aimed at a teammate), long = slapshot. Without it: a dash, once a second, with the stick out; a dash into an opponent (or a head-on crash) is a body check. |
 | **Enter / click** | Skip a goal replay. |
 | **Esc** | Menu. |
 | **Gamepad** | Left stick skates, right stick moves the stick, RT = the button. |
@@ -81,8 +81,9 @@ back first and then flick for a slapshot. **A** = the button, **II** = pause.
 
 **Scoring.** A plain shot the goalie sees is nearly always saved. Goals come from a dangle (deke the
 goalie and shoot where he left), a tip-in, a one-timer off a cross-ice pass, or a shot through a
-screen in front of him. Your bot teammate goes to the blue line when you carry the puck in: pass it
-back and go to the net: in front of it your stick is down for the tip by itself.
+screen in front of him. Your bot teammate decides itself when to pass: get
+open and it finds you. It goes to the blue line when you carry the puck in: pass it back and go to
+the net, where your stick is down for the tip by itself. It often waits for you to get there.
 
 ## Features
 

@@ -33,6 +33,7 @@ const newMind = () => ({
   lastInput: null,
   hadPuck: false,
   gotPuckAt: -1, // game time, -1 = does not have it
+  waitsForTip: false, // holds the puck until its human teammate is in front of the net
   windupT: -1, // holding the button for a shot
   passT: 0, // holding the button for a pass
   dekeShotT: 0, // time from the deke to the shot
@@ -90,8 +91,7 @@ function newPlayer(slot) {
     windup: -1, // seconds held with the puck, -1 = up
     passWindup: -1, // the same for a bot's pass button
     heldFor: -1, // seconds held without the puck
-    callPassT: 0,
-    callShot: false,
+    callShot: false, // in front of the net, asking the teammate for a shot
     passReceivedAt: NEVER,
     passWidth: 0, // how far across the ice that pass came
 
