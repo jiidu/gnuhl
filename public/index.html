@@ -193,6 +193,7 @@
         );
       }
       #teams,
+      #story,
       #character,
       #pause,
       #dialog,
@@ -555,6 +556,7 @@
       .opt.start {
         color: var(--yellow);
       }
+      .storywin,
       .lookwin {
         width: min(94%, 760px);
         max-height: calc(100% - 16px);
@@ -563,6 +565,77 @@
         flex-direction: column;
         gap: 14px;
         padding-bottom: 14px;
+      }
+      .storyteam {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        text-align: center;
+      }
+      .storyteam b {
+        display: block;
+        min-width: 300px;
+        margin-top: 8px;
+        font-size: 14px;
+        font-weight: 400;
+      }
+      .storysteps {
+        display: flex;
+        gap: 6px;
+        margin: 0;
+        padding: 0 14px;
+        list-style: none;
+      }
+      .storysteps li {
+        flex: 1;
+        padding: 0 0 8px;
+        font-size: 10px;
+        text-align: center;
+        color: var(--steel);
+        background: rgba(0, 0, 0, 0.35);
+        border: 3px solid #000;
+        border-top: 8px solid var(--team);
+      }
+      .storysteps i {
+        display: block;
+        padding: 8px 0;
+        font-size: 14px;
+        font-style: normal;
+      }
+      .storysteps .beaten {
+        color: #58d858;
+      }
+      .storysteps .next {
+        color: #fff;
+        box-shadow: inset 0 0 0 2px var(--yellow);
+      }
+      .storybox {
+        min-height: 120px;
+        margin: 0 14px;
+        padding: 14px;
+        background: rgba(0, 0, 0, 0.35);
+        border: 3px solid #000;
+        box-shadow: inset 0 0 0 2px #2a3a78;
+      }
+      .storybox h3 {
+        margin: 0 0 12px;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--yellow);
+      }
+      .storybox p {
+        margin: 0;
+        font-size: 10px;
+        line-height: 2;
+      }
+      #story-result {
+        margin-bottom: 14px;
+        font-size: 10px;
+        color: var(--silver);
+      }
+      #story-result:empty {
+        display: none;
       }
       .lookbox {
         display: flex;
@@ -1401,6 +1474,9 @@
           </div>
           <div class="opts" id="opts-title">
             <button class="opt big" id="btn-single">SINGLE PLAYER</button>
+            <button class="opt big" id="btn-story">
+              STORY <span class="soon">WIN THE GOLDEN HORN</span>
+            </button>
             <button class="opt big" id="btn-tv">
               GNUTV <span class="soon">BOTS VS BOTS</span>
             </button>
@@ -1464,6 +1540,33 @@
             <button class="opt start" id="btn-start">FACE OFF!</button>
           </div>
           <div class="hint">← → CHANGE TEAM · ↑ ↓ HOME / AWAY · ENTER FACE OFF · ESC BACK</div>
+        </div>
+      </div>
+
+      <!-- Story: games against better and better teams -->
+      <div id="story" class="screen" hidden>
+        <div class="win storywin">
+          <h2>STORY: THE GOLDEN HORN</h2>
+          <div class="storyteam">
+            <button class="arrow" data-d="-1" aria-label="Previous team">◀</button>
+            <div>
+              <div class="side">YOUR TEAM</div>
+              <b id="story-team"></b>
+            </div>
+            <button class="arrow" data-d="1" aria-label="Next team">▶</button>
+          </div>
+          <ol class="storysteps" id="story-steps"></ol>
+          <div class="storybox">
+            <div id="story-result" role="status"></div>
+            <h3 id="story-title"></h3>
+            <p id="story-text"></p>
+          </div>
+          <div class="btnrow">
+            <button class="opt" id="btn-story-back">BACK</button>
+            <button class="opt" id="btn-story-restart">START OVER</button>
+            <button class="opt open-character" data-from="story">MY PLAYER</button>
+            <button class="opt start" id="btn-story-start">FACE OFF!</button>
+          </div>
         </div>
       </div>
 

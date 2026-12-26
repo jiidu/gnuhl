@@ -11,6 +11,7 @@ import { planStatsScreen } from './menus/stats-screen.js';
 import { planReplay } from './replay.js';
 import { game, isSpectacle } from './state.js';
 import { countStats } from './stats.js';
+import { finishStoryGame, story } from './story.js';
 import { TEAMS, teamName, teamOf } from './teams.js';
 
 const DEFAULT_HIT_POWER = 0.5;
@@ -109,6 +110,9 @@ function onGameOver(event) {
     applause(1, 5);
   }, 200);
   setTimeout(() => growl('roar'), 600);
+  if (story.isPlaying) {
+    finishStoryGame(event.winner === teamOf(game.mySlot));
+  }
   planStatsScreen(event.score, event.winner);
 }
 

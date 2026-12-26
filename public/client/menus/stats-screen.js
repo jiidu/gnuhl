@@ -76,7 +76,7 @@ export function updateStatsScreen(view, dt) {
     updateNetBreak(view);
   } else if (closesIn > 0) {
     closesIn -= dt;
-    $('stats-auto').textContent = 'BACK TO THE MENU IN ' + Math.ceil(closesIn);
+    $('stats-auto').textContent = 'CONTINUES IN ' + Math.ceil(closesIn);
     if (closesIn <= 0) {
       leaveGame();
     }

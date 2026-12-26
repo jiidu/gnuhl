@@ -83,6 +83,10 @@ export function initTitle() {
     unlockAudio();
     show('teams');
   });
+  $('btn-story').addEventListener('click', () => {
+    unlockAudio();
+    show('story');
+  });
   $('btn-tv').addEventListener('click', () => {
     unlockAudio();
     startTV();

@@ -15,6 +15,7 @@ import { initCharacterScreen } from './menus/character.js';
 import { initScreens, show } from './menus/screens.js';
 import { initServerList } from './menus/server-list.js';
 import { initStatsScreen, updateStatsScreen } from './menus/stats-screen.js';
+import { initStoryScreen } from './menus/story-screen.js';
 import { initTeamSelect } from './menus/team-select.js';
 import { initTitle, openLinkedRoom } from './menus/title.js';
 import { startLocal } from './modes.js';
@@ -107,6 +108,7 @@ initStatsScreen();
 initMusic();
 initTeamSelect();
 initCharacterScreen();
+initStoryScreen();
 initReplay();
 
 applyTeams(...chosenTeams);

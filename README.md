@@ -32,6 +32,8 @@ npm start
 Open **http://localhost:3000**.
 
 - **Single player**: pick your team and the opponent from 32 teams; you and a bot teammate play two bots.
+- **Story**: win the Golden Horn. Eight games against better and better teams; a lost game can be played
+  again, and your progress is remembered in the browser.
 - **GnuTV**: watch a game between two random teams where every player is a bot.
 - **Multiplayer**: host a game for your friends in your browser tab, or join one from the list.
   See [Playing with friends](#playing-with-friends).

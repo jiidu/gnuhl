@@ -5,6 +5,7 @@ import { host } from './net/host.js';
 import { ping } from './net/online.js';
 import { ownLook } from './own-player.js';
 import { game } from './state.js';
+import { CHAPTER_COUNT, story } from './story.js';
 import { TEAMS, teamOf } from './teams.js';
 
 const NUMBERS = [19, 7, 2, 11]; // the usual jersey numbers by slot
@@ -71,7 +72,9 @@ export function updateMessages(dt) {
 function statusText() {
   switch (game.mode) {
     case 'local':
-      return 'VS BOTS · ESC = MENU';
+      return story.isPlaying
+        ? `STORY · GAME ${story.chapter + 1} OF ${CHAPTER_COUNT} · ESC = MENU`
+        : 'VS BOTS · ESC = MENU';
     case 'tv':
       return 'GNUTV · BOTS VS BOTS · ESC = MENU';
     case 'host': {

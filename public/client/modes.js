@@ -10,12 +10,27 @@ import { closeNet } from './net/online.js';
 import { endReplay } from './replay.js';
 import { useState } from './simulation.js';
 import { game } from './state.js';
+import { chapterAt, opponentSkill, story } from './story.js';
 import { TEAM_DB } from './team-data.js';
 import { applyTeams, chosenTeams } from './teams.js';
 
 const DEFAULT_RULES = { ...Sim.K };
 
-let teamsBeforeTv = null; // GnuTV borrows the teams; the player's own come back afterwards
+// GnuTV and the story choose the teams themselves; the player's own choice comes back
+// on the title screen
+let borrowedTeams = null;
+
+export function borrowTeams(home, away) {
+  borrowedTeams ??= chosenTeams;
+  applyTeams(home, away);
+}
+
+export function returnTeams() {
+  if (borrowedTeams) {
+    applyTeams(...borrowedTeams);
+    borrowedTeams = null;
+  }
+}
 
 function showWinLabel() {
   document.querySelector('#score .l').textContent = 'FIRST TO ' + Sim.K.WIN_GOALS;
@@ -58,26 +73,30 @@ export function startLocal(name) {
   me.name = name;
 }
 
+// The next chapter of the story: a game against a team that is a little better than the last one
+export function startStoryGame(name) {
+  story.chapter = story.wins;
+  borrowTeams(story.team, chapterAt(story.chapter).team);
+  startLocal(name);
+  game.state.skills[1] = opponentSkill(story.chapter);
+  story.isPlaying = true;
+}
+
 const randomTeam = () => Math.floor(Math.random() * TEAM_DB.length);
 
 // GnuTV: two random teams, all four skaters are bots, and the viewer just watches
 export function startTV() {
-  teamsBeforeTv = chosenTeams;
   const home = randomTeam();
   let away = randomTeam();
   while (away === home) {
     away = randomTeam();
   }
-  applyTeams(home, away);
+  borrowTeams(home, away);
   startGameWithIntro('tv', -1);
 }
 
-// Back to the title screen, where bots play in the background
+// Back to the title screen (or to the story), where bots play in the background
 export function leaveGame(message) {
-  if (teamsBeforeTv) {
-    applyTeams(...teamsBeforeTv);
-    teamsBeforeTv = null;
-  }
   if (game.replay) {
     endReplay();
   }
@@ -85,5 +104,7 @@ export function leaveGame(message) {
   cancelCountdown();
   useDefaultRules();
   setUpGame({ mode: 'attract', mySlot: -1, state: Sim.createState() });
-  show('menu', message);
+  const next = story.isPlaying ? 'story' : 'menu';
+  story.isPlaying = false;
+  show(next, message);
 }

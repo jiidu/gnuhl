@@ -3,10 +3,11 @@
 import { updateMusic } from '../audio/music.js';
 import { $ } from '../dom.js';
 import { isWaitingForPuckOff, skipIntro } from '../intro.js';
-import { leaveGame } from '../modes.js';
+import { leaveGame, returnTeams } from '../modes.js';
 import { game, isLocalGame, isSpectacle } from '../state.js';
 import { closeCharacterScreen, drawCharacterScreen, handleCharacterKey } from './character.js';
 import { refreshServers } from './server-list.js';
+import { drawStoryScreen, focusOfStory, handleStoryKey } from './story-screen.js';
 import { drawTeamCards, handleTeamKey } from './team-select.js';
 
 const focus = (element) => element?.focus({ preventScroll: true });
@@ -21,10 +22,17 @@ function focusFirstOption(listId) {
 
 // Every screen by the id of its element, and what happens when it opens
 const SCREENS = {
-  menu: () => focusFirstOption('opts-title'),
+  menu() {
+    returnTeams();
+    focusFirstOption('opts-title');
+  },
   teams() {
     drawTeamCards();
     focus($('btn-start'));
+  },
+  story() {
+    drawStoryScreen();
+    focus(focusOfStory());
   },
   character() {
     drawCharacterScreen();
@@ -70,6 +78,7 @@ export function toggleMenu() {
   switch (screen) {
     case 'dialog':
     case 'teams':
+    case 'story':
     case 'servers':
       show('menu');
       break;
@@ -123,6 +132,7 @@ function moveSelection(direction) {
 // Screens with keys of their own
 const SCREEN_KEYS = {
   teams: handleTeamKey,
+  story: handleStoryKey,
   character: handleCharacterKey,
 };
 

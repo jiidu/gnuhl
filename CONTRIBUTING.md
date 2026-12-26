@@ -22,7 +22,8 @@ npm run build      # single-file version into dist/gnuhl.html
   `bots/` the computer players.
 - `public/client/` is everything the player sees and hears. `main.js` starts the game and runs the
   frame loop, `state.js` is the state the parts share, and the rest is split by subject:
-  `graphics/`, `audio/`, `input/`, `menus/` and `net/`.
+  `graphics/`, `audio/`, `input/`, `menus/` and `net/`. The teams are in `team-data.js` and the chapters and
+  the difficulty of the story in `story.js`.
 - `public/room.js` is one online game room: player places, bots, spectators and snapshots.
   The server and a browser that hosts a game (HOST) both run it.
 - `server.js` is the online server. It runs `sim.js` and is the referee in online games.
