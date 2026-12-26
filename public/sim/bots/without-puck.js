@@ -10,6 +10,13 @@ import { depthOf, isInZone } from './lanes.js';
 import { PLAY, WITH_HUMAN, spotAt } from './plays.js';
 import { isNear, settleAt, skateTowards, steerVelocity } from './steering.js';
 
+// How eagerly a bot throws itself in. The teammate of a human does the hard work for him: he hits
+// more, races for loose pucks and dashes back after a carrier who got away. The numbers are chances:
+// hit = to take the body instead of the puck; the others for one decision.
+const USUAL_ENERGY = { hit: 0.2, looseDash: 0.1, chaseDash: 0 };
+const TEAMMATE_ENERGY = { hit: 0.45, looseDash: 0.25, chaseDash: 0.08 };
+const energyOf = ({ mate }) => (mate.bot ? USUAL_ENERGY : TEAMMATE_ENERGY);
+
 const isPass = (puck) => puck.kind === 'pass' || puck.kind === 'saucer';
 
 // ---- The teammate has it ----
@@ -103,16 +110,19 @@ function containCarrier(bot, carrier) {
 function chaseCarrier(bot, carrier) {
   const { me, ai, input } = bot;
   const apart = distance(me, carrier);
+  const energy = energyOf(bot);
   // Each time in, decide: take the body, or go for the puck with the stick
   if (apart > 40) {
-    ai.willHit = Math.random() < 0.2;
+    ai.willHit = Math.random() < energy.hit;
   }
   if (ai.willHit || apart > 30) {
     skateIntoCarrier(bot, carrier, apart);
   } else {
     containCarrier(bot, carrier);
   }
-  input.dash = ai.willHit && apart < 22 && apart > 8;
+  const isInHittingRange = ai.willHit && apart < 22 && apart > 8;
+  const isLeftBehind = apart > 40 && apart < 100;
+  input.dash = isInHittingRange || (isLeftBehind && Math.random() < energy.chaseDash);
   const canPoke = distance(bladeOf(carrier), bladeOf(me)) < 11 && me.swingCd <= 0;
   input.poke = canPoke && Math.random() < 0.45;
 }
@@ -146,7 +156,7 @@ function goForLoosePuck(bot, puck) {
 function playLoosePuck(bot, puck) {
   const { me, mate, input } = bot;
   const apart = distance(me, puck);
-  input.dash = apart > 18 && apart < 40 && Math.random() < 0.1;
+  input.dash = apart > 18 && apart < 40 && Math.random() < energyOf(bot).looseDash;
   const isMates = puck.shooter === mate.i;
   if (isMates && !isPass(puck) && puck.shotT < 1 && depthOf(bot, me) < 35) {
     input.deflect = true; // the teammate shot: stay set for the tip-in

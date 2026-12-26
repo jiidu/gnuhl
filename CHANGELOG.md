@@ -15,6 +15,8 @@ Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 - The button is now always a dash when you do not have the puck; it no longer calls for a pass.
 - Your bot teammate decides itself when to pass. It passes more often and before a defender is on
   it, and sometimes waits until you are in front of the net for a tip.
+- Your bot teammate plays harder for you: it hits more, races for loose pucks and dashes back after
+  a carrier who got away.
 - The blade no longer turns yellow for a tip.
 
 ## 0.4.17

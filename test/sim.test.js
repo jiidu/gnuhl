@@ -104,6 +104,26 @@ test('a bot teammate also shoots for the stick of a human in front of the net', 
   assert.ok(shots > N * 0.5, `shot only ${shots}/${N} times`);
 });
 
+test('the bot teammate of a human dashes more than the opponents, and hits', () => {
+  const s = Sim.createState();
+  s.players[0].bot = false;
+  const counts = { lunge: [0, 0, 0, 0], hit: [0, 0, 0, 0] };
+  for (let f = 0; f < 60 * 60 * 30; f++) {
+    // The human skates like a bot but never presses the button
+    const inputs = s.players.map((p) => Sim.botInput(s, p.i));
+    Object.assign(inputs[0], { shoot: false });
+    Sim.step(s, inputs, DT);
+    for (const e of s.events.splice(0)) {
+      if (e.t in counts) {
+        counts[e.t][e.t === 'hit' ? e.a : e.p]++;
+      }
+    }
+  }
+  const [, dashes, ...othersDashes] = counts.lunge;
+  assert.ok(dashes > Math.max(...othersDashes) * 1.2, JSON.stringify(counts));
+  assert.ok(counts.hit[1] > 30, JSON.stringify(counts)); // more than one a minute
+});
+
 test('the button is a dash without the puck, also when the teammate has it', () => {
   const s = startWithTeammateOnPuck({ human: { x: 110, z: 200 }, mate: { x: 45, z: 200 } });
   const events = play(s, (f) => ({ ...Sim.EMPTY, shoot: f === 2 }), 0.2);
