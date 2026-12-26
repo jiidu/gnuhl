@@ -14,8 +14,18 @@ const part = process.argv[2] || 'patch';
 const pkgFile = path.join(root, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
 const [major, minor, patch] = pkg.version.split('.').map(Number);
-const next = part === 'major' ? `${major + 1}.0.0` : part === 'minor' ? `${major}.${minor + 1}.0` : part === 'patch' ? `${major}.${minor}.${patch + 1}` : null;
-if (!next) { console.error('Usage: bump-version.js [patch|minor|major]'); process.exit(1); }
+const next =
+  part === 'major'
+    ? `${major + 1}.0.0`
+    : part === 'minor'
+      ? `${major}.${minor + 1}.0`
+      : part === 'patch'
+        ? `${major}.${minor}.${patch + 1}`
+        : null;
+if (!next) {
+  console.error('Usage: bump-version.js [patch|minor|major]');
+  process.exit(1);
+}
 
 pkg.version = next;
 fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
@@ -23,14 +33,20 @@ fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
 const lockFile = path.join(root, 'package-lock.json');
 if (fs.existsSync(lockFile)) {
   const lock = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
-  lock.version = next; if (lock.packages && lock.packages['']) lock.packages[''].version = next;
+  lock.version = next;
+  if (lock.packages && lock.packages['']) {
+    lock.packages[''].version = next;
+  }
   fs.writeFileSync(lockFile, JSON.stringify(lock, null, 2) + '\n');
 }
 
 const simFile = path.join(root, 'public', 'sim.js');
 const sim = fs.readFileSync(simFile, 'utf8');
 const updated = sim.replace(/const VERSION = '[^']*';/, `const VERSION = '${next}';`);
-if (updated === sim) { console.error('VERSION not found in public/sim.js'); process.exit(1); }
+if (updated === sim) {
+  console.error('VERSION not found in public/sim.js');
+  process.exit(1);
+}
 fs.writeFileSync(simFile, updated);
 
 console.log(`GnuHL ${major}.${minor}.${patch} -> ${next}. Add a line to CHANGELOG.md.`);

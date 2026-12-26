@@ -13,11 +13,15 @@ let html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
 for (const name of ['sim.js', 'room.js', 'game.js']) {
   const js = fs.readFileSync(path.join(pub, name), 'utf8').replace(/<\/script>/g, '<\\/script>');
   const tag = `<script src="${name}"></script>`;
-  if (!html.includes(tag)) throw new Error(`index.html has no ${tag}`);
+  if (!html.includes(tag)) {
+    throw new Error(`index.html has no ${tag}`);
+  }
   html = html.split(tag).join(`<script>\n${js}\n</script>`);
 }
 for (const img of fs.readdirSync(path.join(pub, 'img'))) {
-  if (!img.endsWith('.png')) continue;
+  if (!img.endsWith('.png')) {
+    continue;
+  }
   const data = fs.readFileSync(path.join(pub, 'img', img)).toString('base64');
   html = html.split(`img/${img}`).join(`data:image/png;base64,${data}`);
 }

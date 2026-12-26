@@ -8,6 +8,7 @@ Thanks for wanting to help! Bug reports, ideas, balance tweaks and code are all 
 npm install
 npm start          # game + server at http://localhost:3000
 npm test           # automated checks of the game logic
+npm run format     # formats the code with Prettier (CI checks it)
 npm run balance    # gameplay measurements (shooting %, dekes, bot strength)
 npm run build      # single-file version into dist/gnuhl.html
 ```

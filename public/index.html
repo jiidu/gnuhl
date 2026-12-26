@@ -1,450 +1,1727 @@
 <!doctype html>
 <html lang="en">
-<!-- Copyright (C) 2026 JP Hakoluoto. GnuHL is free software: GNU GPL v3 or later with additional terms (see LICENSE, ADDITIONAL-TERMS.md, NOTICE). -->
-<head>
-<meta charset="utf-8">
-<script>
-  // The right mouse button is a game button. Block the browser's menu from the very first click,
-  // before the game has even loaded, in the capture phase so nothing can get in the way.
-  (function () {
-    var keep = function (t) { return t && t.closest && t.closest('input, textarea, a, .legal'); };
-    var block = function (e) { if (!keep(e.target)) { e.preventDefault(); e.stopPropagation(); return false; } };
-    window.addEventListener('contextmenu', block, { capture: true });
-    document.addEventListener('contextmenu', block, { capture: true });
-    window.oncontextmenu = block;
-  })();
-</script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="img/icon.png">
-<title>GnuHL – 2v2 prototype</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
-<style>
-  /* 90s console hockey look: navy, chrome, red/blue stripes, yellow digits */
-  :root { --navy: #0a1440; --navy2: #14246c; --blue: #2048c8; --blue2: #4878f0; --red: #c81818; --silver: #c8ccd8; --steel: #8890a8; --yellow: #f8d800; --org: #f87818; --blu: #6c9cff; }
-  html, body { margin: 0; height: 100%; background: #000; color: #fcfcfc; overflow: hidden; }
-  body { display: flex; align-items: center; justify-content: center; font-family: 'Press Start 2P', ui-monospace, Menlo, Consolas, monospace; }
-  #stage { position: relative; --s: 3; }
-  #game { position: absolute; inset: 0; touch-action: none; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  <!-- Copyright (C) 2026 JP Hakoluoto. GnuHL is free software: GNU GPL v3 or later with additional terms (see LICENSE, ADDITIONAL-TERMS.md, NOTICE). -->
+  <head>
+    <meta charset="utf-8" />
+    <script>
+      // The right mouse button is a game button. Block the browser's menu from the very first click,
+      // before the game has even loaded, in the capture phase so nothing can get in the way.
+      (function () {
+        var keep = function (t) {
+          return t && t.closest && t.closest('input, textarea, a, .legal');
+        };
+        var block = function (e) {
+          if (!keep(e.target)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
+          }
+        };
+        window.addEventListener('contextmenu', block, { capture: true });
+        document.addEventListener('contextmenu', block, { capture: true });
+        window.oncontextmenu = block;
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="img/icon.png" />
+    <title>GnuHL – 2v2 prototype</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"
+    />
+    <style>
+      /* 90s console hockey look: navy, chrome, red/blue stripes, yellow digits */
+      :root {
+        --navy: #0a1440;
+        --navy2: #14246c;
+        --blue: #2048c8;
+        --blue2: #4878f0;
+        --red: #c81818;
+        --silver: #c8ccd8;
+        --steel: #8890a8;
+        --yellow: #f8d800;
+        --org: #f87818;
+        --blu: #6c9cff;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        color: #fcfcfc;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Press Start 2P', ui-monospace, Menlo, Consolas, monospace;
+      }
+      #stage {
+        position: relative;
+        --s: 3;
+      }
+      #game {
+        position: absolute;
+        inset: 0;
+        touch-action: none;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        display: block;
+      }
 
-  /* HUD panels: dark steel with a silver bevel */
-  .panel { position: absolute; background: #101828; border: calc(var(--s) * 1px) solid #000; box-shadow: inset 0 0 0 calc(var(--s) * 1px) var(--silver), inset 0 0 0 calc(var(--s) * 2px) #000; }
-  #score { left: calc(var(--s) * 6px); bottom: calc(var(--s) * 6px); display: grid; grid-template-columns: auto auto auto; font-size: calc(var(--s) * 3.4px); padding: calc(var(--s) * 2px); }
-  #score > div { padding: calc(var(--s) * 2.4px) calc(var(--s) * 3px); display: flex; align-items: center; }
-  #score .stripe { padding: 0; width: calc(var(--s) * 3px); }
-  #score .stripe.h { background: linear-gradient(var(--org) 0 50%, #a83800 50%); }
-  #score .stripe.a { background: linear-gradient(var(--blu) 0 50%, #0030b0 50%); }
-  #score .n { justify-content: flex-end; color: var(--yellow); background: #000; min-width: calc(var(--s) * 7px); }
-  #score .row2 { border-top: calc(var(--s) * 1px) solid #2a3450; }
-  #score .t { grid-column: 1 / 3; background: #000; color: var(--yellow); justify-content: center; border-top: calc(var(--s) * 1px) solid var(--steel); }
-  #score .l { color: var(--silver); font-size: calc(var(--s) * 2.4px); border-top: calc(var(--s) * 1px) solid var(--steel); background: var(--red); }
-  #net { left: calc(var(--s) * 6px); top: calc(var(--s) * 6px); padding: calc(var(--s) * 3px) calc(var(--s) * 4px); font-size: calc(var(--s) * 2.6px); color: var(--silver); }
-  #banner { right: calc(var(--s) * 6px); top: calc(var(--s) * 6px); padding: 0 0 calc(var(--s) * 4px); display: flex; flex-direction: column; gap: calc(var(--s) * 3px); font-size: calc(var(--s) * 3px); min-width: calc(var(--s) * 96px); background: linear-gradient(var(--navy2), var(--navy)); }
-  #banner b { font-weight: 400; font-size: calc(var(--s) * 5px); color: #fff; background: var(--red); padding: calc(var(--s) * 3px) calc(var(--s) * 5px); margin: calc(var(--s) * 2px) calc(var(--s) * 2px) 0; text-align: center; text-shadow: calc(var(--s) * 0.7px) calc(var(--s) * 0.7px) 0 #000; }
-  #banner span { padding: 0 calc(var(--s) * 5px); }
-  #banner .y { color: var(--yellow); } #banner .g { color: var(--silver); }
-  #toast { position: absolute; left: 50%; top: 26%; transform: translateX(-50%) skewX(-10deg); font-size: calc(var(--s) * 6px); color: var(--yellow); text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #000, calc(var(--s) * -0.6px) calc(var(--s) * -0.6px) 0 #000; white-space: nowrap; pointer-events: none; }
+      /* HUD panels: dark steel with a silver bevel */
+      .panel {
+        position: absolute;
+        background: #101828;
+        border: calc(var(--s) * 1px) solid #000;
+        box-shadow:
+          inset 0 0 0 calc(var(--s) * 1px) var(--silver),
+          inset 0 0 0 calc(var(--s) * 2px) #000;
+      }
+      #score {
+        left: calc(var(--s) * 6px);
+        bottom: calc(var(--s) * 6px);
+        display: grid;
+        grid-template-columns: auto auto auto;
+        font-size: calc(var(--s) * 3.4px);
+        padding: calc(var(--s) * 2px);
+      }
+      #score > div {
+        padding: calc(var(--s) * 2.4px) calc(var(--s) * 3px);
+        display: flex;
+        align-items: center;
+      }
+      #score .stripe {
+        padding: 0;
+        width: calc(var(--s) * 3px);
+      }
+      #score .stripe.h {
+        background: linear-gradient(var(--org) 0 50%, #a83800 50%);
+      }
+      #score .stripe.a {
+        background: linear-gradient(var(--blu) 0 50%, #0030b0 50%);
+      }
+      #score .n {
+        justify-content: flex-end;
+        color: var(--yellow);
+        background: #000;
+        min-width: calc(var(--s) * 7px);
+      }
+      #score .row2 {
+        border-top: calc(var(--s) * 1px) solid #2a3450;
+      }
+      #score .t {
+        grid-column: 1 / 3;
+        background: #000;
+        color: var(--yellow);
+        justify-content: center;
+        border-top: calc(var(--s) * 1px) solid var(--steel);
+      }
+      #score .l {
+        color: var(--silver);
+        font-size: calc(var(--s) * 2.4px);
+        border-top: calc(var(--s) * 1px) solid var(--steel);
+        background: var(--red);
+      }
+      #net {
+        left: calc(var(--s) * 6px);
+        top: calc(var(--s) * 6px);
+        padding: calc(var(--s) * 3px) calc(var(--s) * 4px);
+        font-size: calc(var(--s) * 2.6px);
+        color: var(--silver);
+      }
+      #banner {
+        right: calc(var(--s) * 6px);
+        top: calc(var(--s) * 6px);
+        padding: 0 0 calc(var(--s) * 4px);
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--s) * 3px);
+        font-size: calc(var(--s) * 3px);
+        min-width: calc(var(--s) * 96px);
+        background: linear-gradient(var(--navy2), var(--navy));
+      }
+      #banner b {
+        font-weight: 400;
+        font-size: calc(var(--s) * 5px);
+        color: #fff;
+        background: var(--red);
+        padding: calc(var(--s) * 3px) calc(var(--s) * 5px);
+        margin: calc(var(--s) * 2px) calc(var(--s) * 2px) 0;
+        text-align: center;
+        text-shadow: calc(var(--s) * 0.7px) calc(var(--s) * 0.7px) 0 #000;
+      }
+      #banner span {
+        padding: 0 calc(var(--s) * 5px);
+      }
+      #banner .y {
+        color: var(--yellow);
+      }
+      #banner .g {
+        color: var(--silver);
+      }
+      #toast {
+        position: absolute;
+        left: 50%;
+        top: 26%;
+        transform: translateX(-50%) skewX(-10deg);
+        font-size: calc(var(--s) * 6px);
+        color: var(--yellow);
+        text-shadow:
+          calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #000,
+          calc(var(--s) * -0.6px) calc(var(--s) * -0.6px) 0 #000;
+        white-space: nowrap;
+        pointer-events: none;
+      }
 
-  /* Screens */
-  .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-  #menu { background: radial-gradient(ellipse at 50% 40%, rgba(20, 36, 108, 0.55), rgba(2, 4, 20, 0.88) 70%); }
-  #teams, #pause, #dialog, #stats { background: rgba(2, 4, 20, 0.78); }
-  body.on-stats #score, body.on-stats #net, body.on-stats #banner, body.on-stats #toast { display: none; }
-  .title { display: flex; flex-direction: column; align-items: center; gap: 22px; width: min(94%, 720px); }
-  .logo { position: relative; text-align: center; padding: 26px 0 10px; width: 100%; }
-  .logo .bar::before { content: ''; position: absolute; left: 4%; right: 4%; top: 50%; height: 34px; transform: translateY(-62%) skewX(-20deg); background: linear-gradient(#f26b1d 0 33%, #f4f8fb 33% 45%, #12305a 45% 100%); box-shadow: 0 0 0 3px #000; }
-  .logo h1 { position: relative; margin: 0; font-size: clamp(30px, 7vw, 64px); font-weight: 400; letter-spacing: 3px; transform: skewX(-12deg); color: #fff;
-    background: linear-gradient(100deg, #8ea4d8 0%, #ffffff 18%, #9cb4e4 34%, #e8eefc 46%, #ffffff 50%, #e8eefc 54%, #8ea4d8 70%, #ffffff 86%, #c8ccd8 100%);
-    background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-    filter: drop-shadow(4px 4px 0 #000) drop-shadow(-1px -1px 0 #000) drop-shadow(0 0 10px rgba(160, 200, 255, 0.35)); animation: shine 3.2s ease-in-out infinite; }
-  @keyframes shine { 0% { background-position: 100% 0; } 55%, 100% { background-position: -40% 0; } }
-  .logo .bar { position: relative; }
-  .logo .emblem { position: relative; display: block; width: 168px; height: 168px; margin: 0 auto 6px; image-rendering: pixelated; filter: drop-shadow(4px 4px 0 rgba(0,0,0,.6)); }
-  .logo .hl { background: linear-gradient(100deg, #c4500e 0%, #f26b1d 22%, #ffb27a 46%, #fff0e4 50%, #ffb27a 54%, #f26b1d 72%, #c4500e 100%); background-size: 250% 100%;
-    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shine 3.2s ease-in-out infinite; }
-  @media (max-height: 640px) { .logo .emblem { width: 112px; height: 112px; } }
-  .logo p { position: relative; margin: 26px 0 0; font-size: 11px; color: var(--silver); letter-spacing: 2px; }
-  .opts { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-  .opt { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 16px 8px 36px; box-sizing: border-box;
-    background: rgba(10, 20, 64, 0.85); color: var(--silver); border: 3px solid #000; box-shadow: inset 0 0 0 2px #2a3a78; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-  .opt.big { min-height: 58px; font-size: 16px; justify-content: center; padding-left: 16px; }
-  .opt.sel, .opt:focus-visible { background: linear-gradient(90deg, var(--blue), var(--blue2) 60%, var(--blue)); color: #fff; outline: none; box-shadow: inset 0 0 0 2px var(--silver); }
-  .opt.sel::before, .opt:focus-visible::before { content: ''; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); border: 7px solid transparent; border-left: 10px solid var(--yellow); filter: drop-shadow(1px 1px 0 #000); }
-  .opt[aria-disabled="true"] { color: #6c7494; cursor: not-allowed; }
-  .opt[aria-disabled="true"].sel { background: rgba(30, 36, 70, 0.95); color: #9aa2c0; }
-  .soon { color: var(--yellow); font-size: 9px; margin-left: 12px; }
-  #status { color: var(--yellow); font-size: 10px; line-height: 1.6; text-align: center; max-width: 560px; }
-  #status:empty { display: none; }
-  .foot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-  .mini { min-height: 32px; padding: 0 10px; background: transparent; color: var(--steel); border: 2px solid #2a3450; font: inherit; font-size: 9px; cursor: pointer; }
-  .mini:hover, .mini:focus-visible { color: var(--yellow); border-color: var(--yellow); outline: none; }
-  .credit { color: var(--silver); font-size: 8px; text-align: center; }
-  .win { background: linear-gradient(var(--navy2), var(--navy)); border: 3px solid #000; box-shadow: inset 0 0 0 3px var(--silver), inset 0 0 0 5px #000; }
-  .win h2 { margin: 0; padding: 9px 14px; font-size: 12px; font-weight: 400; background: var(--red); color: #fff; border-bottom: 3px solid #000; text-shadow: 2px 2px 0 #000; }
-  .teamwin { width: min(94%, 760px); display: flex; flex-direction: column; gap: 14px; padding-bottom: 14px; }
-  .matchup { display: flex; align-items: stretch; gap: 10px; padding: 0 14px; }
-  .card { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 8px 14px; background: rgba(0, 0, 0, 0.35); border: 3px solid #000; box-shadow: inset 0 0 0 2px #2a3a78; }
-  .card.sel { box-shadow: inset 0 0 0 2px var(--yellow); }
-  .side { font-size: 9px; color: var(--silver); }
-  .pick { display: flex; align-items: center; gap: 8px; }
-  .arrow { width: 40px; height: 40px; background: var(--blue); color: var(--yellow); border: 3px solid #000; box-shadow: inset 0 0 0 2px var(--blue2); font: inherit; font-size: 14px; cursor: pointer; }
-  .arrow:hover, .arrow:focus-visible { background: var(--blue2); outline: none; }
-  .jersey { width: 96px; height: 136px; image-rendering: pixelated; }
-  .tname { display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: 64px; }
-  .tname .city { font-size: 10px; color: var(--silver); } .tname .nick { font-weight: 400; font-size: 15px; color: #fff; text-shadow: 2px 2px 0 #000; } .tname .abbr { font-size: 9px; color: var(--yellow); }
-  .vs { align-self: center; font-size: 20px; color: var(--yellow); text-shadow: 3px 3px 0 #a81818; transform: skewX(-10deg); }
-  .namerow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 14px; font-size: 11px; color: var(--silver); }
-  .namerow input, #dialog input { width: 180px; height: 34px; padding: 0 8px; background: #000; color: var(--yellow); border: 2px solid var(--steel); font: inherit; font-size: 11px; text-transform: uppercase; }
-  .namerow input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; }
-  .btnrow { display: flex; gap: 8px; justify-content: flex-end; padding: 0 14px; }
-  .btnrow .opt { flex: 0 0 auto; padding-left: 36px; }
-  .opt.start { color: var(--yellow); }
-  .srvwin { width: min(94%, 680px); max-height: calc(100% - 16px); overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 14px; }
-  .srvbox { margin: 0 14px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; background: rgba(0, 0, 0, 0.3); border: 3px solid #000; box-shadow: inset 0 0 0 2px #2a3a78; }
-  .srvhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
-  .srvhead h3 { margin: 0; font-size: 11px; font-weight: 400; color: #fff; text-shadow: 2px 2px 0 #000; }
-  .srvlist { max-height: 220px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
-  .srvlist .opt { min-height: 48px; }
-  .srvlist .opt.picked { box-shadow: inset 0 0 0 2px var(--yellow); }
-  .srv .meta { font-size: 9px; color: var(--yellow); white-space: nowrap; }
-  .srv .motd { display: block; margin-top: 4px; font-size: 8px; color: var(--steel); }
-  .srvmsg { font-size: 10px; line-height: 1.6; color: var(--yellow); text-align: center; }
-  .srvmsg:empty { display: none; }
-  .srvnote { margin: 0; font-size: 8px; line-height: 1.8; color: var(--steel); }
-  .srvrow { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 16px; font-size: 10px; color: var(--silver); }
-  .srvrow .fields { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-right: auto; }
-  .srvrow label { display: flex; align-items: center; gap: 8px; }
-  .srvrow label[hidden] { display: none; }
-  .srvrow .opt { flex: 0 0 auto; min-width: 120px; justify-content: center; }
-  .srvrow input { width: 130px; height: 34px; padding: 0 8px; background: #000; color: var(--yellow); border: 2px solid var(--steel); font: inherit; font-size: 11px; text-transform: uppercase; }
-  .srvrow input[type=password] { text-transform: none; }
-  .srvrow input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; }
-  .btnrow.left { justify-content: flex-start; }
-  #intro { background: radial-gradient(ellipse at 50% 45%, rgba(10, 20, 70, 0.78), rgba(2, 4, 20, 0.92) 75%); cursor: pointer; }
-  .introwin { width: min(94%, 800px); display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
-  .vs { display: flex; align-items: center; justify-content: center; gap: 22px; }
-  .vteam { flex: 1; display: flex; align-items: center; gap: 12px; justify-content: flex-end; animation: slideL 0.5s ease-out both; }
-  .vteam.right { justify-content: flex-start; animation-name: slideR; }
-  .vteam.right > div { text-align: left; } .vteam > div { text-align: right; }
-  .vstripe { width: 16px; height: 56px; border: 3px solid #000; flex: none; }
-  .vcity { font-size: 12px; color: var(--silver); letter-spacing: 1px; } .vnick { font-size: 24px; color: #fff; text-shadow: 3px 3px 0 #000; }
-  .vside { font-size: 8px; color: var(--yellow); margin-top: 4px; }
-  .vsx { font-size: 30px; color: var(--yellow); text-shadow: 3px 3px 0 #000; transform: skewX(-12deg); animation: pop 0.6s 0.35s ease-out both; }
-  @keyframes slideL { from { transform: translateX(-60px); opacity: 0; } } @keyframes slideR { from { transform: translateX(60px); opacity: 0; } }
-  @keyframes pop { from { transform: scale(0.2) skewX(-12deg); opacity: 0; } 70% { transform: scale(1.25) skewX(-12deg); } }
-  .ctrlwin { padding-bottom: 12px; }
-  .ctrls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 14px 0; }
-  @media (max-width: 620px) { .ctrls { grid-template-columns: 1fr; } }
-  .cbox { display: flex; gap: 12px; align-items: center; background: rgba(0, 0, 0, 0.35); border: 2px solid #000; padding: 8px 10px; }
-  .cbox b { display: block; font-weight: 400; font-size: 11px; color: #fff; margin-bottom: 4px; } .cbox span { font-size: 9px; color: var(--silver); line-height: 1.5; }
-  .mouse { position: relative; width: 26px; height: 38px; flex: none; border: 3px solid #000; border-radius: 13px 13px 12px 12px; background: #d8dce4; overflow: hidden; }
-  .mouse i { position: absolute; top: 0; width: 50%; height: 14px; border-bottom: 2px solid #000; } .mouse .lb { left: 0; border-right: 1px solid #000; } .mouse .rb { right: 0; border-left: 1px solid #000; }
-  .mouse i.on { background: var(--red); animation: blink 0.8s steps(2) infinite; } @keyframes blink { 50% { background: #ff7a5a; } }
-  .keyset { flex: none; text-align: center; line-height: 1.6; }
-  .cbox kbd, .keyset kbd { display: inline-block; min-width: 12px; padding: 1px 4px; margin: 1px; font: inherit; font-size: 9px; color: #000; background: #d8dce4; border: 2px solid #000; box-shadow: inset -1px -2px 0 #8890a8; }
-  .cbox kbd.sm { font-size: 8px; padding: 0 3px; }
-  .introskip { text-align: center; font-size: 10px; color: var(--yellow); animation: blink2 1s steps(2) infinite; } @keyframes blink2 { 50% { opacity: 0.35; } }
-  .countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: clamp(60px, 16vw, 150px); color: var(--yellow); text-shadow: 6px 6px 0 #000, -2px -2px 0 #000; transform: skewX(-10deg); }
-  .countdown.go { font-size: clamp(40px, 10vw, 96px); color: #fff; }
-  .countdown span { animation: cd 0.8s ease-out both; } @keyframes cd { from { transform: scale(2.4); opacity: 0; } 30% { transform: scale(1); opacity: 1; } }
-  .statwin { width: min(92%, 460px); max-height: 94%; overflow: auto; padding-bottom: 14px; }
-  .finalrow { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 14px 14px 4px; }
-  .ft { display: flex; align-items: center; gap: 8px; } .ft b { font-weight: 400; font-size: 20px; color: #fff; text-shadow: 2px 2px 0 #000; }
-  .ft .stripe { width: 10px; height: 28px; border: 2px solid #000; }
-  .fsc { font-size: 34px; color: var(--yellow); text-shadow: 3px 3px 0 #000; display: flex; gap: 12px; } .fsc i { font-style: normal; color: var(--silver); }
-  .fwin { text-align: center; font-size: 12px; color: #fff; padding: 2px 14px 10px; letter-spacing: 1px; }
-  .statwin h3 { margin: 4px 0 8px; font-size: 10px; font-weight: 400; color: var(--yellow); letter-spacing: 1px; text-align: center; }
-  .statwin .stars, .statwin .compare { margin-left: 18px; margin-right: 18px; width: calc(100% - 36px); }
-  .stars { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-  .stars li { display: flex; align-items: center; gap: 10px; font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.35); border: 2px solid #000; padding: 7px 10px; }
-  .stars li .s { color: var(--yellow); min-width: 34px; } .stars li .why { margin-left: auto; color: var(--silver); font-size: 8px; }
-  .compare { border-collapse: collapse; margin-top: 12px; font-size: 11px; color: #fff; }
-  .compare td { padding: 4px 0; text-align: center; } .compare td.k { color: var(--steel); font-size: 9px; letter-spacing: 1px; } .compare td.n { width: 25%; font-size: 14px; }
-  .compare td.lead { color: var(--yellow); }
-  .statopts { padding: 12px 14px 0; box-sizing: border-box; }
-  .autonote { text-align: center; font-size: 8px; color: var(--steel); }
-  .pausewin { width: min(90%, 360px); } .pausewin .opts { padding: 10px; box-sizing: border-box; }
-  .dialogwin { width: min(94%, 720px); max-height: 92%; overflow: auto; padding-bottom: 12px; }
-  .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; padding: 14px; color: var(--silver); font-size: 9px; line-height: 1.7; }
-  .keys kbd { font: inherit; color: var(--yellow); white-space: nowrap; }
-  .legal { padding: 14px; font-size: 9px; line-height: 1.8; color: var(--silver); }
-  .legal p { margin: 0 0 9px; } .legal b { color: #fff; font-weight: 400; } .legal a { color: var(--yellow); }
-  .hint { color: var(--steel); font-size: 8px; text-align: center; }
-  @media (prefers-reduced-motion: reduce) { .logo h1, .logo .hl { animation: none; background-position: 30% 0; } }
-  .panel, #toast, #replay { pointer-events: none; }
-  body.playing #game { cursor: none; }
-  #replay { position: absolute; inset: 0; }
-  /* During a replay the screen is just the replay: no half-hidden scoreboard or panels under the black bars */
-  body.replaying #score, body.replaying #net, body.replaying #banner, body.replaying #toast { display: none; }
-  #replay .bar { position: absolute; left: 0; right: 0; height: calc(var(--s) * 14px); background: #000; display: flex; align-items: center; padding: 0 calc(var(--s) * 6px); font-size: calc(var(--s) * 3.4px); }
-  #replay .top { top: 0; color: #fc3c3c; } #replay .bot { bottom: 0; justify-content: flex-end; color: var(--silver); font-size: calc(var(--s) * 2.6px); }
-  #replay .top span { animation: blink 1s steps(2, start) infinite; }
-  #replay .bigR { position: absolute; left: calc(var(--s) * 8px); top: calc(var(--s) * 20px); font-size: calc(var(--s) * 28px); line-height: 1; color: #fc2c2c; text-shadow: calc(var(--s) * 2px) calc(var(--s) * 2px) 0 #000, calc(var(--s) * -1px) calc(var(--s) * -1px) 0 #000; animation: blinkR 1.1s linear infinite; }
-  @keyframes blinkR { 0%, 72% { visibility: visible; } 73%, 100% { visibility: hidden; } }
-  @keyframes blink { to { visibility: hidden; } }
-  @media (prefers-reduced-motion: reduce) { #replay .top span, #replay .bigR { animation: none; } }
-  /* Phones and tablets: the game needs a mouse and a keyboard, say so before anything else */
-  #nomobile { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: radial-gradient(ellipse at 50% 40%, #14246c, #02040f 75%); }
-  .nmwin { width: min(100%, 460px); max-height: 100%; overflow: auto; text-align: center; padding-bottom: 16px; }
-  .nmwin p { margin: 14px 16px 0; font-size: 10px; line-height: 1.8; color: var(--silver); }
-  .nmwin p.big { font-size: 13px; color: var(--yellow); }
-  .nmwin .mini { margin-top: 18px; }
-  /* Touch screens: a skating thumbstick on the left, the stick on the right, two buttons and pause */
-  #touch { position: fixed; inset: 0; z-index: 20; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  #touch .ring { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.12); pointer-events: none; }
-  #touch .knob { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); border: 2px solid rgba(0, 0, 0, 0.5); pointer-events: none; }
-  #touch .knob.stick { background: rgba(248, 216, 0, 0.45); }
-  #touch .knob.load { background: rgba(252, 60, 40, 0.6); }
-  #touch .tbtn { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #000; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; text-shadow: 2px 2px 0 #000; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35); opacity: 0.8; }
-  #touch .tbtn.on { opacity: 1; filter: brightness(1.4); }
-  #t-a { right: max(24px, calc(env(safe-area-inset-right) + 24px)); bottom: 24px; width: 76px; height: 76px; background: #c81818; }
-  #t-pause { left: max(12px, env(safe-area-inset-left)); top: 10px; width: 44px; height: 44px; font-size: 11px; background: #101828; border-radius: 6px; }
-  #t-hint { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 8px; color: rgba(255, 255, 255, 0.75); text-shadow: 1px 1px 0 #000; white-space: nowrap; pointer-events: none; }
-  /* Phones in portrait: the rink needs the width */
-  #turn { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px; background: #02040f; color: var(--yellow); font-size: 12px; line-height: 2; }
-  @media (orientation: portrait) { body.touch #turn { display: flex; } }
-  /* Small screens: menus scroll and shrink to fit */
-  body.touch .screen { overflow: auto; align-items: safe center; }
-  @media (max-height: 520px) { body.touch .screen > * { zoom: 0.78; } }
-  @media (max-height: 380px) { body.touch .screen > * { zoom: 0.62; } }
-  .touchonly { display: none; }
-  body.touch .touchonly { display: flex; } body.touch .mouseonly { display: none; }
-  [hidden] { display: none !important; }
-</style>
-</head>
-<body>
-<div id="stage">
-  <canvas id="game" width="320" height="224" aria-label="Game view"></canvas>
-  <div id="score" class="panel" aria-live="polite">
-    <div class="stripe" id="st-home"></div><div id="ab-home">HOM</div><div class="n" id="sc-home">0</div>
-    <div class="stripe row2" id="st-away"></div><div class="row2" id="ab-away">AWY</div><div class="n row2" id="sc-away">0</div>
-    <div class="t" id="clock">0:00</div><div class="l">FIRST TO 3</div>
-  </div>
-  <div id="net" class="panel" hidden></div>
-  <div id="banner" class="panel" hidden></div>
-  <div id="toast" hidden></div>
-  <div class="countdown" id="countdown" aria-live="assertive"></div>
-  <div id="replay" hidden><div class="bigR" aria-hidden="true">R</div><div class="bar top"><span>● REPLAY</span></div><div class="bar bot"><span id="skip-hint">CLICK OR PRESS ENTER TO SKIP</span></div></div>
-  <!-- Title screen -->
-  <div id="menu" class="screen">
-    <div class="title">
-      <div class="logo">
-        <img class="emblem" src="img/emblem.png" width="112" height="112" alt="">
-        <div class="bar"><h1 class="shine" data-text="GnuHL">Gnu<span class="hl">HL</span></h1></div>
-        <p>2-ON-2 HOCKEY · NO MERCY</p>
+      /* Screens */
+      .screen {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #menu {
+        background: radial-gradient(
+          ellipse at 50% 40%,
+          rgba(20, 36, 108, 0.55),
+          rgba(2, 4, 20, 0.88) 70%
+        );
+      }
+      #teams,
+      #pause,
+      #dialog,
+      #stats {
+        background: rgba(2, 4, 20, 0.78);
+      }
+      body.on-stats #score,
+      body.on-stats #net,
+      body.on-stats #banner,
+      body.on-stats #toast {
+        display: none;
+      }
+      .title {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 22px;
+        width: min(94%, 720px);
+      }
+      .logo {
+        position: relative;
+        text-align: center;
+        padding: 26px 0 10px;
+        width: 100%;
+      }
+      .logo .bar::before {
+        content: '';
+        position: absolute;
+        left: 4%;
+        right: 4%;
+        top: 50%;
+        height: 34px;
+        transform: translateY(-62%) skewX(-20deg);
+        background: linear-gradient(#f26b1d 0 33%, #f4f8fb 33% 45%, #12305a 45% 100%);
+        box-shadow: 0 0 0 3px #000;
+      }
+      .logo h1 {
+        position: relative;
+        margin: 0;
+        font-size: clamp(30px, 7vw, 64px);
+        font-weight: 400;
+        letter-spacing: 3px;
+        transform: skewX(-12deg);
+        color: #fff;
+        background: linear-gradient(
+          100deg,
+          #8ea4d8 0%,
+          #ffffff 18%,
+          #9cb4e4 34%,
+          #e8eefc 46%,
+          #ffffff 50%,
+          #e8eefc 54%,
+          #8ea4d8 70%,
+          #ffffff 86%,
+          #c8ccd8 100%
+        );
+        background-size: 250% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        filter: drop-shadow(4px 4px 0 #000) drop-shadow(-1px -1px 0 #000)
+          drop-shadow(0 0 10px rgba(160, 200, 255, 0.35));
+        animation: shine 3.2s ease-in-out infinite;
+      }
+      @keyframes shine {
+        0% {
+          background-position: 100% 0;
+        }
+        55%,
+        100% {
+          background-position: -40% 0;
+        }
+      }
+      .logo .bar {
+        position: relative;
+      }
+      .logo .emblem {
+        position: relative;
+        display: block;
+        width: 168px;
+        height: 168px;
+        margin: 0 auto 6px;
+        image-rendering: pixelated;
+        filter: drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.6));
+      }
+      .logo .hl {
+        background: linear-gradient(
+          100deg,
+          #c4500e 0%,
+          #f26b1d 22%,
+          #ffb27a 46%,
+          #fff0e4 50%,
+          #ffb27a 54%,
+          #f26b1d 72%,
+          #c4500e 100%
+        );
+        background-size: 250% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: shine 3.2s ease-in-out infinite;
+      }
+      @media (max-height: 640px) {
+        .logo .emblem {
+          width: 112px;
+          height: 112px;
+        }
+      }
+      .logo p {
+        position: relative;
+        margin: 26px 0 0;
+        font-size: 11px;
+        color: var(--silver);
+        letter-spacing: 2px;
+      }
+      .opts {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+      }
+      .opt {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 44px;
+        padding: 8px 16px 8px 36px;
+        box-sizing: border-box;
+        background: rgba(10, 20, 64, 0.85);
+        color: var(--silver);
+        border: 3px solid #000;
+        box-shadow: inset 0 0 0 2px #2a3a78;
+        font: inherit;
+        font-size: 12px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .opt.big {
+        min-height: 58px;
+        font-size: 16px;
+        justify-content: center;
+        padding-left: 16px;
+      }
+      .opt.sel,
+      .opt:focus-visible {
+        background: linear-gradient(90deg, var(--blue), var(--blue2) 60%, var(--blue));
+        color: #fff;
+        outline: none;
+        box-shadow: inset 0 0 0 2px var(--silver);
+      }
+      .opt.sel::before,
+      .opt:focus-visible::before {
+        content: '';
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: 7px solid transparent;
+        border-left: 10px solid var(--yellow);
+        filter: drop-shadow(1px 1px 0 #000);
+      }
+      .opt[aria-disabled='true'] {
+        color: #6c7494;
+        cursor: not-allowed;
+      }
+      .opt[aria-disabled='true'].sel {
+        background: rgba(30, 36, 70, 0.95);
+        color: #9aa2c0;
+      }
+      .soon {
+        color: var(--yellow);
+        font-size: 9px;
+        margin-left: 12px;
+      }
+      #status {
+        color: var(--yellow);
+        font-size: 10px;
+        line-height: 1.6;
+        text-align: center;
+        max-width: 560px;
+      }
+      #status:empty {
+        display: none;
+      }
+      .foot {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .mini {
+        min-height: 32px;
+        padding: 0 10px;
+        background: transparent;
+        color: var(--steel);
+        border: 2px solid #2a3450;
+        font: inherit;
+        font-size: 9px;
+        cursor: pointer;
+      }
+      .mini:hover,
+      .mini:focus-visible {
+        color: var(--yellow);
+        border-color: var(--yellow);
+        outline: none;
+      }
+      .credit {
+        color: var(--silver);
+        font-size: 8px;
+        text-align: center;
+      }
+      .win {
+        background: linear-gradient(var(--navy2), var(--navy));
+        border: 3px solid #000;
+        box-shadow:
+          inset 0 0 0 3px var(--silver),
+          inset 0 0 0 5px #000;
+      }
+      .win h2 {
+        margin: 0;
+        padding: 9px 14px;
+        font-size: 12px;
+        font-weight: 400;
+        background: var(--red);
+        color: #fff;
+        border-bottom: 3px solid #000;
+        text-shadow: 2px 2px 0 #000;
+      }
+      .teamwin {
+        width: min(94%, 760px);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-bottom: 14px;
+      }
+      .matchup {
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        padding: 0 14px;
+      }
+      .card {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 8px 14px;
+        background: rgba(0, 0, 0, 0.35);
+        border: 3px solid #000;
+        box-shadow: inset 0 0 0 2px #2a3a78;
+      }
+      .card.sel {
+        box-shadow: inset 0 0 0 2px var(--yellow);
+      }
+      .side {
+        font-size: 9px;
+        color: var(--silver);
+      }
+      .pick {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .arrow {
+        width: 40px;
+        height: 40px;
+        background: var(--blue);
+        color: var(--yellow);
+        border: 3px solid #000;
+        box-shadow: inset 0 0 0 2px var(--blue2);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .arrow:hover,
+      .arrow:focus-visible {
+        background: var(--blue2);
+        outline: none;
+      }
+      .jersey {
+        width: 96px;
+        height: 136px;
+        image-rendering: pixelated;
+      }
+      .tname {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+        min-height: 64px;
+      }
+      .tname .city {
+        font-size: 10px;
+        color: var(--silver);
+      }
+      .tname .nick {
+        font-weight: 400;
+        font-size: 15px;
+        color: #fff;
+        text-shadow: 2px 2px 0 #000;
+      }
+      .tname .abbr {
+        font-size: 9px;
+        color: var(--yellow);
+      }
+      .vs {
+        align-self: center;
+        font-size: 20px;
+        color: var(--yellow);
+        text-shadow: 3px 3px 0 #a81818;
+        transform: skewX(-10deg);
+      }
+      .namerow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin: 0 14px;
+        font-size: 11px;
+        color: var(--silver);
+      }
+      .namerow input,
+      #dialog input {
+        width: 180px;
+        height: 34px;
+        padding: 0 8px;
+        background: #000;
+        color: var(--yellow);
+        border: 2px solid var(--steel);
+        font: inherit;
+        font-size: 11px;
+        text-transform: uppercase;
+      }
+      .namerow input:focus-visible {
+        outline: 2px solid var(--yellow);
+        outline-offset: 1px;
+      }
+      .btnrow {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        padding: 0 14px;
+      }
+      .btnrow .opt {
+        flex: 0 0 auto;
+        padding-left: 36px;
+      }
+      .opt.start {
+        color: var(--yellow);
+      }
+      .srvwin {
+        width: min(94%, 680px);
+        max-height: calc(100% - 16px);
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-bottom: 14px;
+      }
+      .srvbox {
+        margin: 0 14px;
+        padding: 10px 12px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        background: rgba(0, 0, 0, 0.3);
+        border: 3px solid #000;
+        box-shadow: inset 0 0 0 2px #2a3a78;
+      }
+      .srvhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 32px;
+      }
+      .srvhead h3 {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 400;
+        color: #fff;
+        text-shadow: 2px 2px 0 #000;
+      }
+      .srvlist {
+        max-height: 220px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .srvlist .opt {
+        min-height: 48px;
+      }
+      .srvlist .opt.picked {
+        box-shadow: inset 0 0 0 2px var(--yellow);
+      }
+      .srv .meta {
+        font-size: 9px;
+        color: var(--yellow);
+        white-space: nowrap;
+      }
+      .srv .motd {
+        display: block;
+        margin-top: 4px;
+        font-size: 8px;
+        color: var(--steel);
+      }
+      .srvmsg {
+        font-size: 10px;
+        line-height: 1.6;
+        color: var(--yellow);
+        text-align: center;
+      }
+      .srvmsg:empty {
+        display: none;
+      }
+      .srvnote {
+        margin: 0;
+        font-size: 8px;
+        line-height: 1.8;
+        color: var(--steel);
+      }
+      .srvrow {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        font-size: 10px;
+        color: var(--silver);
+      }
+      .srvrow .fields {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        margin-right: auto;
+      }
+      .srvrow label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .srvrow label[hidden] {
+        display: none;
+      }
+      .srvrow .opt {
+        flex: 0 0 auto;
+        min-width: 120px;
+        justify-content: center;
+      }
+      .srvrow input {
+        width: 130px;
+        height: 34px;
+        padding: 0 8px;
+        background: #000;
+        color: var(--yellow);
+        border: 2px solid var(--steel);
+        font: inherit;
+        font-size: 11px;
+        text-transform: uppercase;
+      }
+      .srvrow input[type='password'] {
+        text-transform: none;
+      }
+      .srvrow input:focus-visible {
+        outline: 2px solid var(--yellow);
+        outline-offset: 1px;
+      }
+      .btnrow.left {
+        justify-content: flex-start;
+      }
+      #intro {
+        background: radial-gradient(
+          ellipse at 50% 45%,
+          rgba(10, 20, 70, 0.78),
+          rgba(2, 4, 20, 0.92) 75%
+        );
+        cursor: pointer;
+      }
+      .introwin {
+        width: min(94%, 800px);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        align-items: stretch;
+      }
+      .vs {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+      }
+      .vteam {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: flex-end;
+        animation: slideL 0.5s ease-out both;
+      }
+      .vteam.right {
+        justify-content: flex-start;
+        animation-name: slideR;
+      }
+      .vteam.right > div {
+        text-align: left;
+      }
+      .vteam > div {
+        text-align: right;
+      }
+      .vstripe {
+        width: 16px;
+        height: 56px;
+        border: 3px solid #000;
+        flex: none;
+      }
+      .vcity {
+        font-size: 12px;
+        color: var(--silver);
+        letter-spacing: 1px;
+      }
+      .vnick {
+        font-size: 24px;
+        color: #fff;
+        text-shadow: 3px 3px 0 #000;
+      }
+      .vside {
+        font-size: 8px;
+        color: var(--yellow);
+        margin-top: 4px;
+      }
+      .vsx {
+        font-size: 30px;
+        color: var(--yellow);
+        text-shadow: 3px 3px 0 #000;
+        transform: skewX(-12deg);
+        animation: pop 0.6s 0.35s ease-out both;
+      }
+      @keyframes slideL {
+        from {
+          transform: translateX(-60px);
+          opacity: 0;
+        }
+      }
+      @keyframes slideR {
+        from {
+          transform: translateX(60px);
+          opacity: 0;
+        }
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0.2) skewX(-12deg);
+          opacity: 0;
+        }
+        70% {
+          transform: scale(1.25) skewX(-12deg);
+        }
+      }
+      .ctrlwin {
+        padding-bottom: 12px;
+      }
+      .ctrls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        padding: 12px 14px 0;
+      }
+      @media (max-width: 620px) {
+        .ctrls {
+          grid-template-columns: 1fr;
+        }
+      }
+      .cbox {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        background: rgba(0, 0, 0, 0.35);
+        border: 2px solid #000;
+        padding: 8px 10px;
+      }
+      .cbox b {
+        display: block;
+        font-weight: 400;
+        font-size: 11px;
+        color: #fff;
+        margin-bottom: 4px;
+      }
+      .cbox span {
+        font-size: 9px;
+        color: var(--silver);
+        line-height: 1.5;
+      }
+      .mouse {
+        position: relative;
+        width: 26px;
+        height: 38px;
+        flex: none;
+        border: 3px solid #000;
+        border-radius: 13px 13px 12px 12px;
+        background: #d8dce4;
+        overflow: hidden;
+      }
+      .mouse i {
+        position: absolute;
+        top: 0;
+        width: 50%;
+        height: 14px;
+        border-bottom: 2px solid #000;
+      }
+      .mouse .lb {
+        left: 0;
+        border-right: 1px solid #000;
+      }
+      .mouse .rb {
+        right: 0;
+        border-left: 1px solid #000;
+      }
+      .mouse i.on {
+        background: var(--red);
+        animation: blink 0.8s steps(2) infinite;
+      }
+      @keyframes blink {
+        50% {
+          background: #ff7a5a;
+        }
+      }
+      .keyset {
+        flex: none;
+        text-align: center;
+        line-height: 1.6;
+      }
+      .cbox kbd,
+      .keyset kbd {
+        display: inline-block;
+        min-width: 12px;
+        padding: 1px 4px;
+        margin: 1px;
+        font: inherit;
+        font-size: 9px;
+        color: #000;
+        background: #d8dce4;
+        border: 2px solid #000;
+        box-shadow: inset -1px -2px 0 #8890a8;
+      }
+      .cbox kbd.sm {
+        font-size: 8px;
+        padding: 0 3px;
+      }
+      .introskip {
+        text-align: center;
+        font-size: 10px;
+        color: var(--yellow);
+        animation: blink2 1s steps(2) infinite;
+      }
+      @keyframes blink2 {
+        50% {
+          opacity: 0.35;
+        }
+      }
+      .countdown {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        font-size: clamp(60px, 16vw, 150px);
+        color: var(--yellow);
+        text-shadow:
+          6px 6px 0 #000,
+          -2px -2px 0 #000;
+        transform: skewX(-10deg);
+      }
+      .countdown.go {
+        font-size: clamp(40px, 10vw, 96px);
+        color: #fff;
+      }
+      .countdown span {
+        animation: cd 0.8s ease-out both;
+      }
+      @keyframes cd {
+        from {
+          transform: scale(2.4);
+          opacity: 0;
+        }
+        30% {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
+      .statwin {
+        width: min(92%, 460px);
+        max-height: 94%;
+        overflow: auto;
+        padding-bottom: 14px;
+      }
+      .finalrow {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 14px 14px 4px;
+      }
+      .ft {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .ft b {
+        font-weight: 400;
+        font-size: 20px;
+        color: #fff;
+        text-shadow: 2px 2px 0 #000;
+      }
+      .ft .stripe {
+        width: 10px;
+        height: 28px;
+        border: 2px solid #000;
+      }
+      .fsc {
+        font-size: 34px;
+        color: var(--yellow);
+        text-shadow: 3px 3px 0 #000;
+        display: flex;
+        gap: 12px;
+      }
+      .fsc i {
+        font-style: normal;
+        color: var(--silver);
+      }
+      .fwin {
+        text-align: center;
+        font-size: 12px;
+        color: #fff;
+        padding: 2px 14px 10px;
+        letter-spacing: 1px;
+      }
+      .statwin h3 {
+        margin: 4px 0 8px;
+        font-size: 10px;
+        font-weight: 400;
+        color: var(--yellow);
+        letter-spacing: 1px;
+        text-align: center;
+      }
+      .statwin .stars,
+      .statwin .compare {
+        margin-left: 18px;
+        margin-right: 18px;
+        width: calc(100% - 36px);
+      }
+      .stars {
+        margin: 0 0 8px;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .stars li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 11px;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.35);
+        border: 2px solid #000;
+        padding: 7px 10px;
+      }
+      .stars li .s {
+        color: var(--yellow);
+        min-width: 34px;
+      }
+      .stars li .why {
+        margin-left: auto;
+        color: var(--silver);
+        font-size: 8px;
+      }
+      .compare {
+        border-collapse: collapse;
+        margin-top: 12px;
+        font-size: 11px;
+        color: #fff;
+      }
+      .compare td {
+        padding: 4px 0;
+        text-align: center;
+      }
+      .compare td.k {
+        color: var(--steel);
+        font-size: 9px;
+        letter-spacing: 1px;
+      }
+      .compare td.n {
+        width: 25%;
+        font-size: 14px;
+      }
+      .compare td.lead {
+        color: var(--yellow);
+      }
+      .statopts {
+        padding: 12px 14px 0;
+        box-sizing: border-box;
+      }
+      .autonote {
+        text-align: center;
+        font-size: 8px;
+        color: var(--steel);
+      }
+      .pausewin {
+        width: min(90%, 360px);
+      }
+      .pausewin .opts {
+        padding: 10px;
+        box-sizing: border-box;
+      }
+      .dialogwin {
+        width: min(94%, 720px);
+        max-height: 92%;
+        overflow: auto;
+        padding-bottom: 12px;
+      }
+      .keys {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 8px 14px;
+        padding: 14px;
+        color: var(--silver);
+        font-size: 9px;
+        line-height: 1.7;
+      }
+      .keys kbd {
+        font: inherit;
+        color: var(--yellow);
+        white-space: nowrap;
+      }
+      .legal {
+        padding: 14px;
+        font-size: 9px;
+        line-height: 1.8;
+        color: var(--silver);
+      }
+      .legal p {
+        margin: 0 0 9px;
+      }
+      .legal b {
+        color: #fff;
+        font-weight: 400;
+      }
+      .legal a {
+        color: var(--yellow);
+      }
+      .hint {
+        color: var(--steel);
+        font-size: 8px;
+        text-align: center;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .logo h1,
+        .logo .hl {
+          animation: none;
+          background-position: 30% 0;
+        }
+      }
+      .panel,
+      #toast,
+      #replay {
+        pointer-events: none;
+      }
+      body.playing #game {
+        cursor: none;
+      }
+      #replay {
+        position: absolute;
+        inset: 0;
+      }
+      /* During a replay the screen is just the replay: no half-hidden scoreboard or panels under the black bars */
+      body.replaying #score,
+      body.replaying #net,
+      body.replaying #banner,
+      body.replaying #toast {
+        display: none;
+      }
+      #replay .bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: calc(var(--s) * 14px);
+        background: #000;
+        display: flex;
+        align-items: center;
+        padding: 0 calc(var(--s) * 6px);
+        font-size: calc(var(--s) * 3.4px);
+      }
+      #replay .top {
+        top: 0;
+        color: #fc3c3c;
+      }
+      #replay .bot {
+        bottom: 0;
+        justify-content: flex-end;
+        color: var(--silver);
+        font-size: calc(var(--s) * 2.6px);
+      }
+      #replay .top span {
+        animation: blink 1s steps(2, start) infinite;
+      }
+      #replay .bigR {
+        position: absolute;
+        left: calc(var(--s) * 8px);
+        top: calc(var(--s) * 20px);
+        font-size: calc(var(--s) * 28px);
+        line-height: 1;
+        color: #fc2c2c;
+        text-shadow:
+          calc(var(--s) * 2px) calc(var(--s) * 2px) 0 #000,
+          calc(var(--s) * -1px) calc(var(--s) * -1px) 0 #000;
+        animation: blinkR 1.1s linear infinite;
+      }
+      @keyframes blinkR {
+        0%,
+        72% {
+          visibility: visible;
+        }
+        73%,
+        100% {
+          visibility: hidden;
+        }
+      }
+      @keyframes blink {
+        to {
+          visibility: hidden;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #replay .top span,
+        #replay .bigR {
+          animation: none;
+        }
+      }
+      /* Phones and tablets: the game needs a mouse and a keyboard, say so before anything else */
+      #nomobile {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        box-sizing: border-box;
+        background: radial-gradient(ellipse at 50% 40%, #14246c, #02040f 75%);
+      }
+      .nmwin {
+        width: min(100%, 460px);
+        max-height: 100%;
+        overflow: auto;
+        text-align: center;
+        padding-bottom: 16px;
+      }
+      .nmwin p {
+        margin: 14px 16px 0;
+        font-size: 10px;
+        line-height: 1.8;
+        color: var(--silver);
+      }
+      .nmwin p.big {
+        font-size: 13px;
+        color: var(--yellow);
+      }
+      .nmwin .mini {
+        margin-top: 18px;
+      }
+      /* Touch screens: a skating thumbstick on the left, the stick on the right, two buttons and pause */
+      #touch {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #touch .ring {
+        position: absolute;
+        width: 96px;
+        height: 96px;
+        margin: -48px 0 0 -48px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        background: rgba(0, 0, 0, 0.12);
+        pointer-events: none;
+      }
+      #touch .knob {
+        position: absolute;
+        width: 44px;
+        height: 44px;
+        margin: -22px 0 0 -22px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.4);
+        border: 2px solid rgba(0, 0, 0, 0.5);
+        pointer-events: none;
+      }
+      #touch .knob.stick {
+        background: rgba(248, 216, 0, 0.45);
+      }
+      #touch .knob.load {
+        background: rgba(252, 60, 40, 0.6);
+      }
+      #touch .tbtn {
+        position: absolute;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        border: 3px solid #000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        color: #fff;
+        text-shadow: 2px 2px 0 #000;
+        box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35);
+        opacity: 0.8;
+      }
+      #touch .tbtn.on {
+        opacity: 1;
+        filter: brightness(1.4);
+      }
+      #t-a {
+        right: max(24px, calc(env(safe-area-inset-right) + 24px));
+        bottom: 24px;
+        width: 76px;
+        height: 76px;
+        background: #c81818;
+      }
+      #t-pause {
+        left: max(12px, env(safe-area-inset-left));
+        top: 10px;
+        width: 44px;
+        height: 44px;
+        font-size: 11px;
+        background: #101828;
+        border-radius: 6px;
+      }
+      #t-hint {
+        position: absolute;
+        left: 50%;
+        bottom: 8px;
+        transform: translateX(-50%);
+        font-size: 8px;
+        color: rgba(255, 255, 255, 0.75);
+        text-shadow: 1px 1px 0 #000;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      /* Phones in portrait: the rink needs the width */
+      #turn {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 20px;
+        background: #02040f;
+        color: var(--yellow);
+        font-size: 12px;
+        line-height: 2;
+      }
+      @media (orientation: portrait) {
+        body.touch #turn {
+          display: flex;
+        }
+      }
+      /* Small screens: menus scroll and shrink to fit */
+      body.touch .screen {
+        overflow: auto;
+        align-items: safe center;
+      }
+      @media (max-height: 520px) {
+        body.touch .screen > * {
+          zoom: 0.78;
+        }
+      }
+      @media (max-height: 380px) {
+        body.touch .screen > * {
+          zoom: 0.62;
+        }
+      }
+      .touchonly {
+        display: none;
+      }
+      body.touch .touchonly {
+        display: flex;
+      }
+      body.touch .mouseonly {
+        display: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="game" width="320" height="224" aria-label="Game view"></canvas>
+      <div id="score" class="panel" aria-live="polite">
+        <div class="stripe" id="st-home"></div>
+        <div id="ab-home">HOM</div>
+        <div class="n" id="sc-home">0</div>
+        <div class="stripe row2" id="st-away"></div>
+        <div class="row2" id="ab-away">AWY</div>
+        <div class="n row2" id="sc-away">0</div>
+        <div class="t" id="clock">0:00</div>
+        <div class="l">FIRST TO 3</div>
       </div>
-      <div class="opts" id="opts-title">
-        <button class="opt big" id="btn-single">SINGLE PLAYER</button>
-        <button class="opt big" id="btn-tv">GNUTV <span class="soon">BOTS VS BOTS</span></button>
-        <button class="opt big" id="btn-multi">MULTIPLAYER</button>
+      <div id="net" class="panel" hidden></div>
+      <div id="banner" class="panel" hidden></div>
+      <div id="toast" hidden></div>
+      <div class="countdown" id="countdown" aria-live="assertive"></div>
+      <div id="replay" hidden>
+        <div class="bigR" aria-hidden="true">R</div>
+        <div class="bar top"><span>● REPLAY</span></div>
+        <div class="bar bot"><span id="skip-hint">CLICK OR PRESS ENTER TO SKIP</span></div>
       </div>
-      <div id="status" role="status"></div>
-      <div class="foot">
-        <button class="mini" id="btn-controls">CONTROLS</button>
-        <button class="mini snd" data-kind="sound">SOUND: ON</button>
-        <button class="mini mus" data-kind="music">MUSIC: ON</button>
-        <button class="mini" id="btn-look">PLAYERS: GNUS</button>
-        <button class="mini" id="btn-about">ABOUT</button>
-      </div>
-      <div class="credit">GNUHL <span class="ver">v0.1.0</span> · © 2026 JP HAKOLUOTO · FREE SOFTWARE (GPLv3+) · NO WARRANTY</div>
-    </div>
-  </div>
-
-  <!-- Team select -->
-  <div id="teams" class="screen" hidden>
-    <div class="win teamwin">
-      <h2>SELECT TEAMS</h2>
-      <div class="matchup">
-        <div class="card" data-side="0">
-          <div class="side">YOUR TEAM · HOME</div>
-          <div class="pick">
-            <button class="arrow" data-side="0" data-d="-1" aria-label="Previous team">◀</button>
-            <canvas class="jersey" width="24" height="34" aria-hidden="true"></canvas>
-            <button class="arrow" data-side="0" data-d="1" aria-label="Next team">▶</button>
+      <!-- Title screen -->
+      <div id="menu" class="screen">
+        <div class="title">
+          <div class="logo">
+            <img class="emblem" src="img/emblem.png" width="112" height="112" alt="" />
+            <div class="bar">
+              <h1 class="shine" data-text="GnuHL">Gnu<span class="hl">HL</span></h1>
+            </div>
+            <p>2-ON-2 HOCKEY · NO MERCY</p>
           </div>
-          <div class="tname"><span class="city"></span><b class="nick"></b><span class="abbr"></span></div>
-        </div>
-        <div class="vs">VS</div>
-        <div class="card" data-side="1">
-          <div class="side">OPPONENT · AWAY</div>
-          <div class="pick">
-            <button class="arrow" data-side="1" data-d="-1" aria-label="Previous team">◀</button>
-            <canvas class="jersey" width="24" height="34" aria-hidden="true"></canvas>
-            <button class="arrow" data-side="1" data-d="1" aria-label="Next team">▶</button>
+          <div class="opts" id="opts-title">
+            <button class="opt big" id="btn-single">SINGLE PLAYER</button>
+            <button class="opt big" id="btn-tv">
+              GNUTV <span class="soon">BOTS VS BOTS</span>
+            </button>
+            <button class="opt big" id="btn-multi">MULTIPLAYER</button>
           </div>
-          <div class="tname"><span class="city"></span><b class="nick"></b><span class="abbr"></span></div>
-        </div>
-      </div>
-      <label class="namerow">PLAYER NAME <input id="name" maxlength="12" autocomplete="off"></label>
-      <div class="btnrow">
-        <button class="opt" id="btn-back">BACK</button>
-        <button class="opt start" id="btn-start">FACE OFF!</button>
-      </div>
-      <div class="hint">← → CHANGE TEAM · ↑ ↓ HOME / AWAY · ENTER FACE OFF · ESC BACK</div>
-    </div>
-  </div>
-
-  <!-- Multiplayer: servers from the server list (and the server this page came from) -->
-  <div id="servers" class="screen" hidden>
-    <div class="win srvwin">
-      <h2>MULTIPLAYER</h2>
-      <label class="namerow">YOUR NAME <input id="mp-name" maxlength="12" autocomplete="off"></label>
-
-      <section class="srvbox">
-        <div class="srvhead"><h3>JOIN A GAME</h3><button class="mini" id="btn-srv-refresh">REFRESH</button></div>
-        <div class="srvlist" id="srv-list"></div>
-        <div class="srvmsg" id="srv-msg" role="status"></div>
-        <div class="srvrow">
-          <div class="fields">
-            <label id="mp-room-row" hidden>ROOM <input id="mp-room" maxlength="8" autocomplete="off" placeholder="PUBLIC"></label>
-            <label id="mp-pw-row" hidden>PASSWORD <input id="mp-pw" type="password" maxlength="64" autocomplete="off"></label>
+          <div id="status" role="status"></div>
+          <div class="foot">
+            <button class="mini" id="btn-controls">CONTROLS</button>
+            <button class="mini snd" data-kind="sound">SOUND: ON</button>
+            <button class="mini mus" data-kind="music">MUSIC: ON</button>
+            <button class="mini" id="btn-look">PLAYERS: GNUS</button>
+            <button class="mini" id="btn-about">ABOUT</button>
           </div>
-          <button class="opt start" id="btn-srv-join">JOIN</button>
-        </div>
-      </section>
-
-      <section class="srvbox">
-        <div class="srvhead"><h3>HOST A GAME</h3></div>
-        <p class="srvnote">THE GAME RUNS IN THIS TAB AND SHOWS UP IN EVERYONE'S LIST. KEEP THE TAB OPEN WHILE YOU PLAY.</p>
-        <div class="srvrow">
-          <div class="fields"><label>PASSWORD <input id="mp-hpw" type="password" maxlength="64" autocomplete="off" placeholder="OPTIONAL"></label></div>
-          <button class="opt start" id="btn-srv-host">HOST</button>
-        </div>
-      </section>
-
-      <div class="btnrow left"><button class="opt" id="btn-srv-back">BACK</button></div>
-    </div>
-  </div>
-
-  <!-- Pause -->
-  <div id="pause" class="screen" hidden>
-    <div class="win pausewin">
-      <h2>PAUSED</h2>
-      <div class="opts" id="opts-pause">
-        <button class="opt" id="btn-resume">RESUME</button>
-        <button class="opt" id="btn-quit">QUIT TO TITLE</button>
-        <button class="opt snd" data-kind="sound">SOUND: ON</button>
-        <button class="opt mus" data-kind="music">MUSIC: ON</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Before the game: who plays whom, the controls, then 3-2-1 -->
-  <div id="intro" class="screen" hidden>
-    <div class="introwin">
-      <div class="vs">
-        <div class="vteam"><span class="vstripe" id="iv-st-home"></span><div><div class="vcity" id="iv-city-home"></div><div class="vnick" id="iv-nick-home"></div><div class="vside">HOME</div></div></div>
-        <div class="vsx">VS</div>
-        <div class="vteam right"><div><div class="vcity" id="iv-city-away"></div><div class="vnick" id="iv-nick-away"></div><div class="vside">AWAY</div></div><span class="vstripe" id="iv-st-away"></span></div>
-      </div>
-      <div class="win ctrlwin">
-        <h2>CONTROLS</h2>
-        <div class="ctrls">
-          <div class="cbox touchonly"><div><b>LEFT THUMB</b><span>Touch anywhere on the left half and drag: skate</span></div></div>
-          <div class="cbox touchonly"><div><b>RIGHT THUMB</b><span>Drag on the right half: move the stick and aim.<br>Flick: a shot that way (at a teammate: saucer pass).<br>Pull back, then flick: slapshot</span></div></div>
-          <div class="cbox touchonly"><div><b>A: THE BUTTON</b><span>With the puck: short tap = pass · a bit longer = shot · long = slapshot<br>Without it: dash (into a man = body check), once a second · teammate has it: call for a pass</span></div></div>
-          <div class="cbox mouseonly"><div class="mouse"><i class="lb"></i><i class="rb"></i></div><div><b>MOVE THE MOUSE</b><span>Stick and aim. The puck follows your blade. Quick sweep = deke</span></div></div>
-          <div class="cbox mouseonly"><div class="mouse"><i class="lb on"></i><i class="rb"></i></div><div><b>THE BUTTON (LEFT)</b><span>With the puck, aimed with the mouse: short tap = pass · a bit longer = shot (at a teammate: saucer pass) · long = slapshot<br>Without it: dash (into a man = body check), once a second · teammate has it: call for a pass</span></div></div>
-          <div class="cbox mouseonly"><div><b>AT THE NET</b><span>In front of the goal your stick is down for a tip-in by itself. Your bot teammate shoots for it</span></div></div>
-          <div class="cbox mouseonly"><div class="keyset"><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div><b>SKATE</b><span>WASD or the arrow keys<br><kbd class="sm">ESC</kbd> pause</span></div></div>
+          <div class="credit">
+            GNUHL <span class="ver">v0.1.0</span> · © 2026 JP HAKOLUOTO · FREE SOFTWARE (GPLv3+) ·
+            NO WARRANTY
+          </div>
         </div>
       </div>
-      <div class="introskip"><span class="mouseonly">CLICK OR PRESS ENTER TO START</span><span class="touchonly">TAP TO START</span></div>
-    </div>
-  </div>
 
-  <!-- End of game: final score, three stars and stats -->
-  <div id="stats" class="screen" hidden>
-    <div class="win statwin">
-      <h2>FINAL</h2>
-      <div class="finalrow">
-        <div class="ft"><span class="stripe" id="fs-st-home"></span><b id="fs-home">MTL</b></div>
-        <div class="fsc"><span id="fs-a">0</span><i>–</i><span id="fs-b">0</span></div>
-        <div class="ft"><b id="fs-away">TOR</b><span class="stripe" id="fs-st-away"></span></div>
+      <!-- Team select -->
+      <div id="teams" class="screen" hidden>
+        <div class="win teamwin">
+          <h2>SELECT TEAMS</h2>
+          <div class="matchup">
+            <div class="card" data-side="0">
+              <div class="side">YOUR TEAM · HOME</div>
+              <div class="pick">
+                <button class="arrow" data-side="0" data-d="-1" aria-label="Previous team">
+                  ◀
+                </button>
+                <canvas class="jersey" width="24" height="34" aria-hidden="true"></canvas>
+                <button class="arrow" data-side="0" data-d="1" aria-label="Next team">▶</button>
+              </div>
+              <div class="tname">
+                <span class="city"></span><b class="nick"></b><span class="abbr"></span>
+              </div>
+            </div>
+            <div class="vs">VS</div>
+            <div class="card" data-side="1">
+              <div class="side">OPPONENT · AWAY</div>
+              <div class="pick">
+                <button class="arrow" data-side="1" data-d="-1" aria-label="Previous team">
+                  ◀
+                </button>
+                <canvas class="jersey" width="24" height="34" aria-hidden="true"></canvas>
+                <button class="arrow" data-side="1" data-d="1" aria-label="Next team">▶</button>
+              </div>
+              <div class="tname">
+                <span class="city"></span><b class="nick"></b><span class="abbr"></span>
+              </div>
+            </div>
+          </div>
+          <label class="namerow"
+            >PLAYER NAME <input id="name" maxlength="12" autocomplete="off"
+          /></label>
+          <div class="btnrow">
+            <button class="opt" id="btn-back">BACK</button>
+            <button class="opt start" id="btn-start">FACE OFF!</button>
+          </div>
+          <div class="hint">← → CHANGE TEAM · ↑ ↓ HOME / AWAY · ENTER FACE OFF · ESC BACK</div>
+        </div>
       </div>
-      <div class="fwin" id="fs-winner"></div>
-      <h3>THREE STARS</h3>
-      <ol class="stars" id="stars"></ol>
-      <table class="compare" id="team-stats"></table>
-      <div class="opts statopts" id="opts-stats">
-        <button class="opt big" id="btn-stats-ok">CONTINUE</button>
-        <div class="autonote" id="stats-auto"></div>
-      </div>
-    </div>
-  </div>
 
-  <!-- Controls / About window -->
-  <div id="dialog" class="screen" hidden>
-    <div class="win dialogwin">
-      <h2 id="dialog-title">CONTROLS</h2>
-      <div id="dlg-controls" class="keys">
-        <kbd>WASD / ARROWS</kbd><span>Skate. The puck sticks to your blade when it comes close: skate near a loose puck or a pass to take it</span>
-        <kbd>DASH</kbd><span>Without the puck, press the button: a quick burst of speed the way you skate, with the stick out. Once a second</span>
-        <kbd>BODY CHECK</kbd><span>Dash into an opponent, or crash into him head-on. The faster, the harder the hit. The puck carrier can't hit</span>
-        <kbd>MOVE MOUSE</kbd><span>Move your stick, the puck follows the blade. A quick sweep (forehand to backhand or back) is a deke that fakes defenders and the goalie</span>
-        <kbd>WITH THE PUCK</kbd><span>One button, and everything goes where the mouse points. Short tap = pass along the ice. A bit longer = shot, or a saucer pass when aimed at a teammate. Long = slapshot (you glide while loading it). The meter above you turns white, yellow, red</span>
-        <kbd>TEAMMATE HAS IT</kbd><span>Tap: call for a pass (press as it arrives for a one-timer). In front of the net your stick is down for a tip by itself. Your bot teammate waits at the blue line for your pass</span>
-        <kbd>SCORING</kbd><span>A plain shot the goalie sees is nearly always saved. Dangle him with a deke, tip a shot in, one-time a cross pass or shoot through a screen in front of him</span>
-        <kbd>DEFENDING</kbd><span>Press = dash with the stick out (a poke check, and a body check if you run into him)</span>
-        <kbd>ESC</kbd><span>Pause</span>
-        <kbd>CLICK / ENTER</kbd><span>Skip a goal replay (after the first second)</span>
-        <kbd>GAMEPAD</kbd><span>Left stick skate · right stick stick · RT = the button</span>
-      </div>
-      <div id="dlg-about" class="legal" hidden>
-        <p><b>GnuHL</b> <span class="ver">v0.1.0</span> – Copyright © 2026 JP Hakoluoto.</p>
-        <p>GnuHL is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License,
-          version 3 or (at your option) any later version, with additional terms under section 7.
-          It comes with <b>absolutely no warranty</b>.
-          Read the license at <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">gnu.org/licenses/gpl-3.0</a>;
-          the full text and the additional terms ship with the source code (LICENSE, ADDITIONAL-TERMS.md).</p>
-        <p>Additional terms: works based on GnuHL must keep the attribution
-          <b>"Based on GnuHL by JP Hakoluoto"</b> in their legal notices, must be marked as modified,
-          and must not be presented as the original GnuHL.</p>
-        <p>Teams use real city names with made-up nicknames and colours only; GnuHL is not affiliated with any league or team.</p>
-      </div>
-      <div class="btnrow"><button class="opt" id="btn-close">CLOSE</button></div>
-    </div>
-  </div>
+      <!-- Multiplayer: servers from the server list (and the server this page came from) -->
+      <div id="servers" class="screen" hidden>
+        <div class="win srvwin">
+          <h2>MULTIPLAYER</h2>
+          <label class="namerow"
+            >YOUR NAME <input id="mp-name" maxlength="12" autocomplete="off"
+          /></label>
 
-  <!-- Online play: kept for testing, hidden in the menu until it is ready -->
-  <div hidden>
-    <input id="room" maxlength="8" autocomplete="off"><input id="pw" type="password" maxlength="64" autocomplete="off">
-    <button id="btn-online">PLAY ONLINE</button>
-  </div>
-</div>
-<!-- Touch controls, shown in play on touch screens -->
-<div id="touch" hidden>
-  <div class="ring" id="t-ring" hidden></div><div class="knob" id="t-knob" hidden></div>
-  <div class="ring" id="t-sring" hidden></div><div class="knob stick" id="t-sknob" hidden></div>
-  <div class="tbtn" id="t-pause">II</div>
-  <div class="tbtn" id="t-a">A</div>
-  <div id="t-hint">LEFT: SKATE · RIGHT: STICK, FLICK TO SHOOT</div>
-</div>
-<div id="turn">TURN YOUR PHONE SIDEWAYS<br>TO PLAY</div>
-<!-- Shown on phones and tablets: touch play is still a work in progress -->
-<div id="nomobile" role="alertdialog" aria-labelledby="nm-title" aria-describedby="nm-text" hidden>
-  <div class="win nmwin">
-    <h2 id="nm-title">MOBILE: WORK IN PROGRESS</h2>
-    <div id="nm-text">
-      <p class="big">Touch controls are new and still being worked on.</p>
-      <p>You can play on a phone or a tablet, but it is not the best experience yet. GnuHL plays best on a computer with a mouse and a keyboard (a gamepad works there too).</p>
-      <p>Hold your phone sideways. Left thumb skates, right thumb moves the stick: flick towards the goal to shoot, pull back first and then flick for a slapshot. A is the button: short tap = pass, a bit longer = shot, long = slapshot; without the puck it dashes.</p>
+          <section class="srvbox">
+            <div class="srvhead">
+              <h3>JOIN A GAME</h3>
+              <button class="mini" id="btn-srv-refresh">REFRESH</button>
+            </div>
+            <div class="srvlist" id="srv-list"></div>
+            <div class="srvmsg" id="srv-msg" role="status"></div>
+            <div class="srvrow">
+              <div class="fields">
+                <label id="mp-room-row" hidden
+                  >ROOM <input id="mp-room" maxlength="8" autocomplete="off" placeholder="PUBLIC"
+                /></label>
+                <label id="mp-pw-row" hidden
+                  >PASSWORD <input id="mp-pw" type="password" maxlength="64" autocomplete="off"
+                /></label>
+              </div>
+              <button class="opt start" id="btn-srv-join">JOIN</button>
+            </div>
+          </section>
+
+          <section class="srvbox">
+            <div class="srvhead"><h3>HOST A GAME</h3></div>
+            <p class="srvnote">
+              THE GAME RUNS IN THIS TAB AND SHOWS UP IN EVERYONE'S LIST. KEEP THE TAB OPEN WHILE YOU
+              PLAY.
+            </p>
+            <div class="srvrow">
+              <div class="fields">
+                <label
+                  >PASSWORD
+                  <input
+                    id="mp-hpw"
+                    type="password"
+                    maxlength="64"
+                    autocomplete="off"
+                    placeholder="OPTIONAL"
+                /></label>
+              </div>
+              <button class="opt start" id="btn-srv-host">HOST</button>
+            </div>
+          </section>
+
+          <div class="btnrow left"><button class="opt" id="btn-srv-back">BACK</button></div>
+        </div>
+      </div>
+
+      <!-- Pause -->
+      <div id="pause" class="screen" hidden>
+        <div class="win pausewin">
+          <h2>PAUSED</h2>
+          <div class="opts" id="opts-pause">
+            <button class="opt" id="btn-resume">RESUME</button>
+            <button class="opt" id="btn-quit">QUIT TO TITLE</button>
+            <button class="opt snd" data-kind="sound">SOUND: ON</button>
+            <button class="opt mus" data-kind="music">MUSIC: ON</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Before the game: who plays whom, the controls, then 3-2-1 -->
+      <div id="intro" class="screen" hidden>
+        <div class="introwin">
+          <div class="vs">
+            <div class="vteam">
+              <span class="vstripe" id="iv-st-home"></span>
+              <div>
+                <div class="vcity" id="iv-city-home"></div>
+                <div class="vnick" id="iv-nick-home"></div>
+                <div class="vside">HOME</div>
+              </div>
+            </div>
+            <div class="vsx">VS</div>
+            <div class="vteam right">
+              <div>
+                <div class="vcity" id="iv-city-away"></div>
+                <div class="vnick" id="iv-nick-away"></div>
+                <div class="vside">AWAY</div>
+              </div>
+              <span class="vstripe" id="iv-st-away"></span>
+            </div>
+          </div>
+          <div class="win ctrlwin">
+            <h2>CONTROLS</h2>
+            <div class="ctrls">
+              <div class="cbox touchonly">
+                <div>
+                  <b>LEFT THUMB</b><span>Touch anywhere on the left half and drag: skate</span>
+                </div>
+              </div>
+              <div class="cbox touchonly">
+                <div>
+                  <b>RIGHT THUMB</b
+                  ><span
+                    >Drag on the right half: move the stick and aim.<br />Flick: a shot that way (at
+                    a teammate: saucer pass).<br />Pull back, then flick: slapshot</span
+                  >
+                </div>
+              </div>
+              <div class="cbox touchonly">
+                <div>
+                  <b>A: THE BUTTON</b
+                  ><span
+                    >With the puck: short tap = pass · a bit longer = shot · long = slapshot<br />Without
+                    it: dash (into a man = body check), once a second · teammate has it: call for a
+                    pass</span
+                  >
+                </div>
+              </div>
+              <div class="cbox mouseonly">
+                <div class="mouse"><i class="lb"></i><i class="rb"></i></div>
+                <div>
+                  <b>MOVE THE MOUSE</b
+                  ><span>Stick and aim. The puck follows your blade. Quick sweep = deke</span>
+                </div>
+              </div>
+              <div class="cbox mouseonly">
+                <div class="mouse"><i class="lb on"></i><i class="rb"></i></div>
+                <div>
+                  <b>THE BUTTON (LEFT)</b
+                  ><span
+                    >With the puck, aimed with the mouse: short tap = pass · a bit longer = shot (at
+                    a teammate: saucer pass) · long = slapshot<br />Without it: dash (into a man =
+                    body check), once a second · teammate has it: call for a pass</span
+                  >
+                </div>
+              </div>
+              <div class="cbox mouseonly">
+                <div>
+                  <b>AT THE NET</b
+                  ><span
+                    >In front of the goal your stick is down for a tip-in by itself. Your bot
+                    teammate shoots for it</span
+                  >
+                </div>
+              </div>
+              <div class="cbox mouseonly">
+                <div class="keyset"><kbd>W</kbd><br /><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+                <div>
+                  <b>SKATE</b
+                  ><span>WASD or the arrow keys<br /><kbd class="sm">ESC</kbd> pause</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="introskip">
+            <span class="mouseonly">CLICK OR PRESS ENTER TO START</span
+            ><span class="touchonly">TAP TO START</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- End of game: final score, three stars and stats -->
+      <div id="stats" class="screen" hidden>
+        <div class="win statwin">
+          <h2>FINAL</h2>
+          <div class="finalrow">
+            <div class="ft">
+              <span class="stripe" id="fs-st-home"></span><b id="fs-home">MTL</b>
+            </div>
+            <div class="fsc"><span id="fs-a">0</span><i>–</i><span id="fs-b">0</span></div>
+            <div class="ft">
+              <b id="fs-away">TOR</b><span class="stripe" id="fs-st-away"></span>
+            </div>
+          </div>
+          <div class="fwin" id="fs-winner"></div>
+          <h3>THREE STARS</h3>
+          <ol class="stars" id="stars"></ol>
+          <table class="compare" id="team-stats"></table>
+          <div class="opts statopts" id="opts-stats">
+            <button class="opt big" id="btn-stats-ok">CONTINUE</button>
+            <div class="autonote" id="stats-auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls / About window -->
+      <div id="dialog" class="screen" hidden>
+        <div class="win dialogwin">
+          <h2 id="dialog-title">CONTROLS</h2>
+          <div id="dlg-controls" class="keys">
+            <kbd>WASD / ARROWS</kbd
+            ><span
+              >Skate. The puck sticks to your blade when it comes close: skate near a loose puck or
+              a pass to take it</span
+            >
+            <kbd>DASH</kbd
+            ><span
+              >Without the puck, press the button: a quick burst of speed the way you skate, with
+              the stick out. Once a second</span
+            >
+            <kbd>BODY CHECK</kbd
+            ><span
+              >Dash into an opponent, or crash into him head-on. The faster, the harder the hit. The
+              puck carrier can't hit</span
+            >
+            <kbd>MOVE MOUSE</kbd
+            ><span
+              >Move your stick, the puck follows the blade. A quick sweep (forehand to backhand or
+              back) is a deke that fakes defenders and the goalie</span
+            >
+            <kbd>WITH THE PUCK</kbd
+            ><span
+              >One button, and everything goes where the mouse points. Short tap = pass along the
+              ice. A bit longer = shot, or a saucer pass when aimed at a teammate. Long = slapshot
+              (you glide while loading it). The meter above you turns white, yellow, red</span
+            >
+            <kbd>TEAMMATE HAS IT</kbd
+            ><span
+              >Tap: call for a pass (press as it arrives for a one-timer). In front of the net your
+              stick is down for a tip by itself. Your bot teammate waits at the blue line for your
+              pass</span
+            >
+            <kbd>SCORING</kbd
+            ><span
+              >A plain shot the goalie sees is nearly always saved. Dangle him with a deke, tip a
+              shot in, one-time a cross pass or shoot through a screen in front of him</span
+            >
+            <kbd>DEFENDING</kbd
+            ><span
+              >Press = dash with the stick out (a poke check, and a body check if you run into
+              him)</span
+            >
+            <kbd>ESC</kbd><span>Pause</span> <kbd>CLICK / ENTER</kbd
+            ><span>Skip a goal replay (after the first second)</span> <kbd>GAMEPAD</kbd
+            ><span>Left stick skate · right stick stick · RT = the button</span>
+          </div>
+          <div id="dlg-about" class="legal" hidden>
+            <p><b>GnuHL</b> <span class="ver">v0.1.0</span> – Copyright © 2026 JP Hakoluoto.</p>
+            <p>
+              GnuHL is free software: you can redistribute it and/or modify it under the terms of
+              the GNU General Public License, version 3 or (at your option) any later version, with
+              additional terms under section 7. It comes with <b>absolutely no warranty</b>. Read
+              the license at
+              <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener"
+                >gnu.org/licenses/gpl-3.0</a
+              >; the full text and the additional terms ship with the source code (LICENSE,
+              ADDITIONAL-TERMS.md).
+            </p>
+            <p>
+              Additional terms: works based on GnuHL must keep the attribution
+              <b>"Based on GnuHL by JP Hakoluoto"</b> in their legal notices, must be marked as
+              modified, and must not be presented as the original GnuHL.
+            </p>
+            <p>
+              Teams use real city names with made-up nicknames and colours only; GnuHL is not
+              affiliated with any league or team.
+            </p>
+          </div>
+          <div class="btnrow"><button class="opt" id="btn-close">CLOSE</button></div>
+        </div>
+      </div>
+
+      <!-- Online play: kept for testing, hidden in the menu until it is ready -->
+      <div hidden>
+        <input id="room" maxlength="8" autocomplete="off" /><input
+          id="pw"
+          type="password"
+          maxlength="64"
+          autocomplete="off"
+        />
+        <button id="btn-online">PLAY ONLINE</button>
+      </div>
     </div>
-    <button class="mini" id="nm-continue">PLAY</button>
-  </div>
-</div>
-<script>
-  // A device with no fine pointer anywhere (no mouse or trackpad) is a phone or a tablet
-  (function () {
-    var touchOnly = window.matchMedia && !matchMedia('(any-pointer: fine)').matches && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
-    if (!touchOnly) return;
-    document.body.classList.add('touch');
-    var box = document.getElementById('nomobile');
-    box.hidden = false;
-    document.getElementById('nm-continue').addEventListener('click', function () { box.hidden = true; });
-  })();
-</script>
-<script src="sim.js"></script>
-<script src="room.js"></script>
-<script src="game.js"></script>
-</body>
+    <!-- Touch controls, shown in play on touch screens -->
+    <div id="touch" hidden>
+      <div class="ring" id="t-ring" hidden></div>
+      <div class="knob" id="t-knob" hidden></div>
+      <div class="ring" id="t-sring" hidden></div>
+      <div class="knob stick" id="t-sknob" hidden></div>
+      <div class="tbtn" id="t-pause">II</div>
+      <div class="tbtn" id="t-a">A</div>
+      <div id="t-hint">LEFT: SKATE · RIGHT: STICK, FLICK TO SHOOT</div>
+    </div>
+    <div id="turn">TURN YOUR PHONE SIDEWAYS<br />TO PLAY</div>
+    <!-- Shown on phones and tablets: touch play is still a work in progress -->
+    <div
+      id="nomobile"
+      role="alertdialog"
+      aria-labelledby="nm-title"
+      aria-describedby="nm-text"
+      hidden
+    >
+      <div class="win nmwin">
+        <h2 id="nm-title">MOBILE: WORK IN PROGRESS</h2>
+        <div id="nm-text">
+          <p class="big">Touch controls are new and still being worked on.</p>
+          <p>
+            You can play on a phone or a tablet, but it is not the best experience yet. GnuHL plays
+            best on a computer with a mouse and a keyboard (a gamepad works there too).
+          </p>
+          <p>
+            Hold your phone sideways. Left thumb skates, right thumb moves the stick: flick towards
+            the goal to shoot, pull back first and then flick for a slapshot. A is the button: short
+            tap = pass, a bit longer = shot, long = slapshot; without the puck it dashes.
+          </p>
+        </div>
+        <button class="mini" id="nm-continue">PLAY</button>
+      </div>
+    </div>
+    <script>
+      // A device with no fine pointer anywhere (no mouse or trackpad) is a phone or a tablet
+      (function () {
+        var touchOnly =
+          window.matchMedia &&
+          !matchMedia('(any-pointer: fine)').matches &&
+          (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
+        if (!touchOnly) return;
+        document.body.classList.add('touch');
+        var box = document.getElementById('nomobile');
+        box.hidden = false;
+        document.getElementById('nm-continue').addEventListener('click', function () {
+          box.hidden = true;
+        });
+      })();
+    </script>
+    <script src="sim.js"></script>
+    <script src="room.js"></script>
+    <script src="game.js"></script>
+  </body>
 </html>

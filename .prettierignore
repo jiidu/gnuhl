@@ -1,0 +1,6 @@
+# Build output and generated files
+dist/
+package-lock.json
+
+# Written by hand: tables and line breaks stay as they are
+*.md
