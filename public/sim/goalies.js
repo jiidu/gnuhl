@@ -139,7 +139,7 @@ export function tryLastScramble(s, net, x) {
 // The puck is in the glove: hold it briefly, then toss it aside
 function holdPuck(s, goalie, dt) {
   const { puck } = s;
-  goalie.hold -= dt;
+  goalie.hold = Math.max(0, goalie.hold - dt);
   Object.assign(puck, {
     x: goalie.x - GLOVE_REACH,
     z: goalie.z,
@@ -244,9 +244,8 @@ function guardNet(s, goalie, wasComing, speed) {
     puck.checked[net] = true;
     trySave(s, goalie);
   }
-  // A slow puck at his feet: he clears it. After a catch `hold` stays a little below zero until
-  // the next faceoff, so he does this only before his first catch.
-  if (toBody < 7 && speed < 50 && !goalie.hold) {
+  // A slow puck at his feet: he clears it, unless he has just caught it
+  if (toBody < 7 && speed < 50 && goalie.hold <= 0) {
     puck.vx = (puck.x < MID ? -1 : 1) * 125;
     puck.vz = GOALS[net].dir * 70;
     puck.checked[net] = true;
