@@ -3,114 +3,113 @@
 import * as Room from '../../room.js';
 import * as Sim from '../../sim.js';
 import { soundOn, toggleSound, unlockAudio } from '../audio/context.js';
-import { music } from '../audio/instruments.js';
-import { menuMusic } from '../audio/music.js';
+import { isMusicOn, toggleMusic } from '../audio/music.js';
 import { $ } from '../dom.js';
-import { gnus, setGnus } from '../graphics/sprites.js';
-import { startTV } from '../modes.js';
+import { areGnus, setGnus } from '../graphics/sprites.js';
+import { leaveGame, startTV } from '../modes.js';
 import { startOnline } from '../net/online.js';
-import { game } from '../state.js';
-import { leaveStats } from '../stats.js';
-import { dialogBack, openDialog, show } from './screens.js';
+import { openDialog, resumeGame, show } from './screens.js';
 
-export const nameIn = $('name');
+const MAX_ROOM_LENGTH = 8;
 
-const roomIn = $('room');
-
-export const params = new URLSearchParams(location.search);
-
-export const cleanName = () =>
-  nameIn.value
+// The player's name as the game accepts it; an empty one is replaced with an animal
+export function chosenName() {
+  const input = $('name');
+  const name = input.value
     .trim()
     .replace(/[^A-Za-z0-9ÄÖäö\- ]/g, '')
-    .slice(0, 12) || (nameIn.value = Room.animalName());
+    .slice(0, 12);
+  if (!name) {
+    input.value = Room.animalName();
+  }
+  return name || input.value;
+}
 
-// Sound and music toggles (title footer and pause menu)
-function syncToggles() {
-  document.querySelectorAll('.snd').forEach((b) => {
-    b.textContent = 'SOUND: ' + (soundOn ? 'ON' : 'OFF');
+export const cleanRoomCode = (text) =>
+  text
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, MAX_ROOM_LENGTH);
+
+// ---- Settings: on the title screen and in the pause menu ----
+
+function showSettings() {
+  document.querySelectorAll('.snd').forEach((button) => {
+    button.textContent = 'SOUND: ' + (soundOn ? 'ON' : 'OFF');
   });
-  document.querySelectorAll('.mus').forEach((b) => {
-    b.textContent = 'MUSIC: ' + (music.on ? 'ON' : 'OFF');
+  document.querySelectorAll('.mus').forEach((button) => {
+    button.textContent = 'MUSIC: ' + (isMusicOn() ? 'ON' : 'OFF');
   });
-  $('btn-look').textContent = 'PLAYERS: ' + (gnus ? 'GNUS' : 'HUMANS');
+  $('btn-look').textContent = 'PLAYERS: ' + (areGnus() ? 'GNUS' : 'HUMANS');
+}
+
+function initSettings() {
+  $('btn-look').addEventListener('click', () => {
+    setGnus(!areGnus());
+    showSettings();
+  });
+  document.querySelectorAll('.snd').forEach((button) =>
+    button.addEventListener('click', () => {
+      toggleSound();
+      showSettings();
+    }),
+  );
+  document.querySelectorAll('.mus').forEach((button) =>
+    button.addEventListener('click', () => {
+      unlockAudio();
+      toggleMusic();
+      showSettings();
+    }),
+  );
+}
+
+// ---- Rooms by link ----
+// Online play in a named room stays reachable for testing (?room=CODE&online=1), hidden from the
+// menu for now
+
+const linkParams = new URLSearchParams(location.search);
+
+const randomRoomCode = () => Math.random().toString(36).slice(2, 6).toUpperCase();
+
+function joinTypedRoom() {
+  unlockAudio();
+  const room = cleanRoomCode($('room').value) || randomRoomCode();
+  $('room').value = room;
+  startOnline({ name: chosenName(), room, password: $('pw').value });
+}
+
+export function openLinkedRoom() {
+  if (linkParams.get('online') === '1' && linkParams.get('room')) {
+    joinTypedRoom();
+  }
 }
 
 export function initTitle() {
-  nameIn.value = Room.animalName();
+  $('name').value = Room.animalName();
+  $('room').value = cleanRoomCode(linkParams.get('room') || '');
+  // The version comes from the simulation, the same file the server uses
+  document.querySelectorAll('.ver').forEach((label) => {
+    label.textContent = 'v' + Sim.VERSION;
+  });
 
-  if (params.get('room')) {
-    roomIn.value = params.get('room').toUpperCase().slice(0, 8);
-  }
-
-  // Title
   $('btn-single').addEventListener('click', () => {
     unlockAudio();
     show('teams');
   });
-
   $('btn-tv').addEventListener('click', () => {
     unlockAudio();
     startTV();
   });
-
   $('btn-multi').addEventListener('click', () => {
     unlockAudio();
     show('servers');
   });
-
-  $('btn-controls').addEventListener('click', () => openDialog('controls', 'menu'));
-
-  $('btn-about').addEventListener('click', () => openDialog('about', 'menu'));
-
-  $('btn-close').addEventListener('click', () => show(dialogBack));
-
-  $('btn-look').addEventListener('click', () => {
-    setGnus(!gnus);
-    syncToggles();
-  });
-
-  document.querySelectorAll('.snd').forEach((b) =>
-    b.addEventListener('click', () => {
-      toggleSound();
-      syncToggles();
-    }),
-  );
-
-  document.querySelectorAll('.mus').forEach((b) =>
-    b.addEventListener('click', () => {
-      unlockAudio();
-      music.on = !music.on;
-      syncToggles();
-      menuMusic();
-    }),
-  );
-
-  // Pause
-  $('btn-resume').addEventListener('click', () => {
-    show('');
-    game.paused = false;
-  });
-
-  $('btn-quit').addEventListener('click', () => leaveStats());
-
-  // Online play stays reachable for testing (?room=CODE&online=1), hidden from the menu for now
-  $('btn-online').addEventListener('click', () => {
-    unlockAudio();
-    let code = roomIn.value
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 8);
-    if (!code) {
-      code = Math.random().toString(36).slice(2, 6).toUpperCase();
-      roomIn.value = code;
-    }
-    startOnline(cleanName(), code);
-  });
-
-  // Version shown on the title screen and in About (from sim.js, the same file the server uses)
-  document.querySelectorAll('.ver').forEach((el) => {
-    el.textContent = 'v' + Sim.VERSION;
-  });
+  $('btn-online').addEventListener('click', joinTypedRoom);
+  $('btn-controls').addEventListener('click', () => openDialog('controls'));
+  $('btn-about').addEventListener('click', () => openDialog('about'));
+  $('btn-close').addEventListener('click', () => show('menu'));
+  $('btn-resume').addEventListener('click', resumeGame);
+  $('btn-quit').addEventListener('click', () => leaveGame());
+  initSettings();
 }

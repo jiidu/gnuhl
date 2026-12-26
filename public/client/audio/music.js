@@ -1,78 +1,42 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // The music: the theme of the menus and stoppages, and the tense track under goal replays.
-import { intro } from '../intro.js';
+// Notes are written a little ahead of time, step by step (a step is a sixteenth note).
+import { isCountingDown } from '../intro.js';
 import { screen } from '../menus/screens.js';
+import { isReplayPlaying } from '../replay.js';
 import { game } from '../state.js';
-import { ac, unlockAudio } from './context.js';
-import { hornAt } from './effects.js';
+import { SILENCE, ac, makeGain, unlockAudio } from './context.js';
+import { secondsSinceHorn } from './effects.js';
 import {
-  bass,
-  bell,
-  hornSection,
-  kick,
-  music,
-  noiseHit,
-  pad,
-  riser,
-  snare,
-  softBass,
-  strings,
-  timp,
-  tom,
+  playBass,
+  playBell,
+  playHat,
+  playHorns,
+  playKick,
+  playPad,
+  playRiser,
+  playSnare,
+  playSoftBass,
+  playStrings,
+  playTimpani,
+  playTom,
+  plugIn,
+  unplug,
 } from './instruments.js';
 
-const BPM = 92;
+const STEPS_IN_BAR = 16;
+const LOOK_AHEAD = 0.25; // seconds of music that are always written ahead
 
-const S16 = 60 / BPM / 4;
+const stepSeconds = (beatsPerMinute) => 60 / beatsPerMinute / 4;
 
-function startMusic(track) {
-  if (!ac || music.playing || !music.on) {
-    return;
-  }
-  music.track = track || 'theme';
-  music.out = ac.createGain();
-  music.out.connect(ac.destination);
-  // The replay music fades in under the goal horn; the theme starts at once
-  if (music.track === 'replay') {
-    music.out.gain.setValueAtTime(0.0001, ac.currentTime);
-    music.out.gain.linearRampToValueAtTime(0.45, ac.currentTime + 1.2);
-  } else {
-    music.out.gain.value = 0.26;
-  }
-  const len = ac.sampleRate * 0.3;
-  const b = ac.createBuffer(1, len, ac.sampleRate);
-  const d = b.getChannelData(0);
-  for (let i = 0; i < len; i++) {
-    d[i] = Math.random() * 2 - 1;
-  }
-  music.noise = b;
-  const curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) {
-    const x = i / 512 - 1;
-    curve[i] = Math.tanh(x * 6);
-  }
-  music.dist = curve;
-  music.playing = true;
-  music.next = ac.currentTime + 0.1;
-  music.step = 0;
-}
-
-function stopMusic() {
-  music.playing = false;
-  const o = music.out;
-  music.out = null;
-  if (o) {
-    const t = ac.currentTime;
-    o.gain.setValueAtTime(o.gain.value, t);
-    o.gain.linearRampToValueAtTime(0, t + 0.6);
-    setTimeout(() => o.disconnect(), 700);
-  }
-}
-
-// Chords per bar: D, Bm, G, A | D, Bm, G, D (root for the bass, then the pad's notes)
-const ROOTS = [38, 35, 43, 45, 38, 35, 43, 38];
-
-const PADS = [
+// ---------------- Theme ----------------
+// A calm, simple theme to hear again and again: soft pad chords in D major, a round bass on
+// the beat, a light kick and hat, and a short four-note tune that comes only every other line.
+// Mostly space and warm low sounds, nothing sharp or busy. 8 bars, then it starts over.
+const THEME_STEP = stepSeconds(92);
+// Chords per bar: D, Bm, G, A | D, Bm, G, D (the root for the bass, then the pad's notes)
+const THEME_ROOTS = [38, 35, 43, 45, 38, 35, 43, 38];
+const THEME_CHORDS = [
   [62, 66, 69],
   [62, 66, 71],
   [62, 67, 71],
@@ -82,9 +46,8 @@ const PADS = [
   [62, 67, 71],
   [62, 66, 69],
 ];
-
-// The tune: [step in the bar, MIDI note, length in steps]. Only in bars 1-2 and 5-6; the rest is space.
-const THEME = [
+// The tune: [step in the bar, note, length in steps]. Only in bars 1-2 and 5-6; the rest is space.
+const THEME_TUNE = [
   [
     [0, 66, 4],
     [4, 69, 4],
@@ -103,156 +66,197 @@ const THEME = [
   [],
 ];
 
-export function scheduleMusic() {
-  if (!music.playing || !ac) {
-    return;
+function playThemeStep(bar, step, start) {
+  if (step === 0) {
+    playPad(start, THEME_CHORDS[bar], THEME_STEP * STEPS_IN_BAR, 0.05);
   }
-  if (music.track === 'replay') {
-    return scheduleReplay();
+  if (step === 0 || step === 8) {
+    playSoftBass(start, THEME_ROOTS[bar], THEME_STEP * 7);
+    playKick(start, step === 0 ? 0.5 : 0.35);
   }
-  while (music.next < ac.currentTime + 0.25) {
-    const st = music.step % 128;
-    const bar = (st / 16) | 0;
-    const s = st % 16;
-    const t = music.next;
-    const root = ROOTS[bar];
-    if (s === 0) {
-      pad(t, PADS[bar], S16 * 16, 0.05);
+  if (step === 4 || step === 12) {
+    playHat({ start, lowCut: 6000, highCut: 10000, volume: 0.02, duration: 0.06 });
+  }
+  for (const [tuneStep, note, length] of THEME_TUNE[bar]) {
+    if (tuneStep === step) {
+      playBell(start, note, THEME_STEP * length * 0.95);
     }
-    if (s === 0 || s === 8) {
-      softBass(t, root, S16 * 7);
-      kick(t, s ? 0.35 : 0.5);
-    }
-    if (s === 4 || s === 12) {
-      noiseHit(t, 6000, 0.02, 0.06, 10000);
-    } // a quiet hat on 2 and 4
-    for (const [ns, m, len] of THEME[bar]) {
-      if (ns === s) {
-        bell(t, m, S16 * len * 0.95);
-      }
-    }
-    music.next += S16;
-    music.step++;
   }
 }
 
-// D minor over a pedal: a pulsing low ostinato, a heartbeat kick, high strings creeping up by
-// half steps, and a riser and snare roll into the top of every 4 bars.
-const R16 = 60 / 96 / 4;
+// ---------------- Replay music ----------------
+// Tense and building: D minor over a pedal, a pulsing low ostinato, a heartbeat kick, high strings
+// creeping up by half steps, and a riser and snare roll into the top of every 4 bars.
+const REPLAY_STEP = stepSeconds(96);
+const PEDAL_NOTE = 38;
+const OSTINATO = [50, 50, 57, 50];
+const REPLAY_CHORDS = [
+  [50, 53, 57], // Dm
+  [50, 53, 58], // Dm(b6)
+  [50, 53, 57], // Dm
+  [51, 55, 58], // Eb
+];
+const CREEPING_NOTES = [69, 70, 71, 72]; // A, Bb, B, C: one step closer each bar
 
-const R_CHORDS = [
-  [50, 53, 57],
-  [50, 53, 58],
-  [50, 53, 57],
-  [51, 55, 58],
-]; // Dm, Dm(b6), Dm, Eb
-
-const R_CREEP = [69, 70, 71, 72]; // A, Bb, B, C: one step closer each bar
-
-function scheduleReplay() {
-  while (music.next < ac.currentTime + 0.25) {
-    const st = music.step % 64;
-    const bar = (st / 16) | 0;
-    const s = st % 16;
-    const t = music.next;
-    const ch = R_CHORDS[bar];
-    // Heartbeat: a double kick on every beat pair, toms closing each bar
-    if (s === 0 || s === 3 || s === 8 || s === 11) {
-      kick(t, s % 8 ? 0.55 : 0.85);
-    }
-    if (s === 14) {
-      tom(t, 98, 0.6);
-    }
-    if (s === 15) {
-      tom(t, 82, 0.7);
-    }
-    // Low ostinato on the pedal D, accent every beat; bass doubles it below
-    strings(t, [38, 38, 45, 38][s % 4] + 12, R16 * 0.8, s % 4 === 0 ? 1.7 : 1.1);
-    if (s % 4 === 0) {
-      bass(t, 38, R16 * 3);
-    }
-    // High strings hold a creeping note over the bar, and the chord's top answers on the off-beat
-    if (s === 0) {
-      strings(t, R_CREEP[bar], R16 * 15, 1.4);
-      strings(t, R_CREEP[bar] + 12, R16 * 15, 0.8);
-    }
-    if (s === 8) {
-      hornSection(t, [ch[0], ch[2]], R16 * 6, 0.11);
-    }
-    if (s === 0 && bar === 0) {
-      timp(t, 50, 0.9);
-    }
-    // The last bar winds up: a snare roll that grows and a riser into the top
-    if (bar === 3) {
-      if (s >= 8) {
-        snare(t, 0.25 + (s - 8) * 0.08);
-      }
-      if (s === 0) {
-        riser(t, R16 * 16);
-      }
-    } else if (s === 12) {
-      snare(t, 0.45);
-    }
-    music.next += R16;
-    music.step++;
+function playReplayDrums(bar, step, start) {
+  // Heartbeat: a double kick on every beat pair, toms closing each bar
+  if (step === 0 || step === 3 || step === 8 || step === 11) {
+    playKick(start, step % 8 === 0 ? 0.85 : 0.55);
+  }
+  if (step === 14) {
+    playTom(start, 98, 0.6);
+  }
+  if (step === 15) {
+    playTom(start, 82, 0.7);
+  }
+  if (step === 0 && bar === 0) {
+    playTimpani(start, 50, 0.9);
+  }
+  // The last bar winds up: a snare roll that grows into the top
+  const lastBar = bar === REPLAY_CHORDS.length - 1;
+  if (lastBar && step >= 8) {
+    playSnare(start, 0.25 + (step - 8) * 0.08);
+  } else if (!lastBar && step === 12) {
+    playSnare(start, 0.45);
   }
 }
 
-// Music plays in the menus, on the pause screen, in goal replays and in every stoppage. Never while the puck is live.
+function playReplayNotes(bar, step, start) {
+  const onBeat = step % 4 === 0;
+  playStrings(start, OSTINATO[step % 4], REPLAY_STEP * 0.8, onBeat ? 1.7 : 1.1);
+  if (onBeat) {
+    playBass(start, PEDAL_NOTE, REPLAY_STEP * 3);
+  }
+  // High strings hold a creeping note over the bar, and the chord's top answers on the off-beat
+  if (step === 0) {
+    playStrings(start, CREEPING_NOTES[bar], REPLAY_STEP * 15, 1.4);
+    playStrings(start, CREEPING_NOTES[bar] + 12, REPLAY_STEP * 15, 0.8);
+  }
+  if (step === 8) {
+    const [root, , top] = REPLAY_CHORDS[bar];
+    playHorns(start, [root, top], REPLAY_STEP * 6, 0.11);
+  }
+  if (step === 0 && bar === REPLAY_CHORDS.length - 1) {
+    playRiser(start, REPLAY_STEP * STEPS_IN_BAR);
+  }
+}
+
+function playReplayStep(bar, step, start) {
+  playReplayDrums(bar, step, start);
+  playReplayNotes(bar, step, start);
+}
+
+// ---------------- Playing ----------------
+const TRACKS = {
+  theme: { bars: THEME_CHORDS.length, stepLength: THEME_STEP, playStep: playThemeStep },
+  replay: { bars: REPLAY_CHORDS.length, stepLength: REPLAY_STEP, playStep: playReplayStep },
+};
+const THEME_VOLUME = 0.26;
+const REPLAY_VOLUME = 0.45;
+
+let musicOn = true; // the player's own setting
+let track = null; // the name of the track that is playing, if any
+let nextStep = 0;
+let nextStepAt = 0;
+
+export const isMusicOn = () => musicOn;
+export const isMusicPlaying = () => track !== null;
+
+export function toggleMusic() {
+  musicOn = !musicOn;
+  updateMusic();
+}
+
+function startMusic(name) {
+  const volume = makeGain();
+  volume.connect(ac.destination);
+  if (name === 'replay') {
+    // It fades in under the goal horn; the theme starts at once
+    volume.gain.setValueAtTime(SILENCE, ac.currentTime);
+    volume.gain.linearRampToValueAtTime(REPLAY_VOLUME, ac.currentTime + 1.2);
+  } else {
+    volume.gain.value = THEME_VOLUME;
+  }
+  plugIn(volume);
+  track = name;
+  nextStep = 0;
+  nextStepAt = ac.currentTime + 0.1;
+}
+
+function stopMusic() {
+  track = null;
+  const volume = unplug();
+  const now = ac.currentTime;
+  volume.gain.setValueAtTime(volume.gain.value, now);
+  volume.gain.linearRampToValueAtTime(0, now + 0.6);
+  setTimeout(() => volume.disconnect(), 700);
+}
+
+const MUSIC_SCREENS = ['menu', 'teams', 'pause', 'stats', 'intro'];
+
+// Music plays in the menus, on the pause screen, in goal replays and in every stoppage. Never
+// while the puck is live.
 function wantMusic() {
-  if (!music.on) {
+  if (!musicOn) {
     return false;
   }
-  if (screen === 'menu' || screen === 'teams' || screen === 'pause' || screen === 'stats') {
+  if (MUSIC_SCREENS.includes(screen)) {
     return true;
   }
-  if (screen === 'intro') {
-    return true;
-  }
-  if (intro && intro.step >= 0) {
+  if (isCountingDown()) {
     return false;
   }
   if (screen) {
-    return music.playing;
+    return isMusicPlaying();
   }
-  if (game.mode === 'attract' || !game.lastView) {
+  const view = game.view;
+  // The fanfare and the crowd own the end of the game
+  if (game.mode === 'attract' || !view || view.ph === 'over') {
     return false;
   }
-  if (game.lastView.ph === 'over') {
-    return false;
-  } // the fanfare and the crowd own the end of the game
-  if (game.replay && game.replay.frames) {
+  if (isReplayPlaying()) {
     return true;
-  } // the replay has its own music, fading in under the horn
-  if (game.time - hornAt < 3.2) {
-    return false;
-  } // let the goal horn ring out first
-  return !!game.replay || game.lastView.ph !== 'play';
+  }
+  if (secondsSinceHorn() < 3.2) {
+    return false; // let the goal horn ring out first
+  }
+  return !!game.replay || view.ph !== 'play';
 }
 
-export function menuMusic() {
+// Starts, stops or changes the music to match what is on the screen
+export function updateMusic() {
   if (!ac) {
     return;
   }
-  const w = wantMusic();
-  const track = game.replay && game.replay.frames ? 'replay' : 'theme';
-  if (w && music.playing && music.track !== track) {
-    stopMusic();
-  } // switch tracks: the old one fades out
-  if (w && !music.playing) {
-    startMusic(track);
-  } else if (!w && music.playing) {
-    stopMusic();
+  const wanted = wantMusic();
+  const wantedTrack = isReplayPlaying() ? 'replay' : 'theme';
+  if (isMusicPlaying() && (!wanted || track !== wantedTrack)) {
+    stopMusic(); // the old track fades out under the new one
+  }
+  if (wanted && !isMusicPlaying()) {
+    startMusic(wantedTrack);
   }
 }
 
-const firstGesture = () => {
-  unlockAudio();
-  menuMusic();
-};
+export function scheduleMusic() {
+  if (!isMusicPlaying()) {
+    return;
+  }
+  const { bars, stepLength, playStep } = TRACKS[track];
+  while (nextStepAt < ac.currentTime + LOOK_AHEAD) {
+    const step = nextStep % (bars * STEPS_IN_BAR);
+    playStep(Math.floor(step / STEPS_IN_BAR), step % STEPS_IN_BAR, nextStepAt);
+    nextStepAt += stepLength;
+    nextStep++;
+  }
+}
 
+// Browsers allow sound only after the first click or key press
 export function initMusic() {
-  addEventListener('pointerdown', firstGesture, { once: true });
-
-  addEventListener('keydown', firstGesture, { once: true });
+  const startOnFirstGesture = () => {
+    unlockAudio();
+    updateMusic();
+  };
+  addEventListener('pointerdown', startOnFirstGesture, { once: true });
+  addEventListener('keydown', startOnFirstGesture, { once: true });
 }

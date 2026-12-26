@@ -1,47 +1,47 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// The colour palette and colour arithmetic.
+// The colour palette of the rink and colour arithmetic.
 
-export const C = {
-  ice: '#fcfcfc',
-  scr: '#e2eaf2',
+export const COLORS = {
+  black: '#000000',
+  white: '#fcfcfc',
   red: '#d82800',
   blue: '#2038ec',
+  yellow: '#f8d800',
+  steel: '#9c9ca8',
+  ice: '#fcfcfc',
+  scratch: '#e2eaf2',
   crease: '#64a8fc',
-  k: '#000000',
   board: '#ececec',
-  kick: '#fcbc3c',
+  kickPlate: '#fcbc3c', // the yellow strip at the foot of the boards
   glass: '#a4e4fc',
   shadow: '#c4ccd8',
-  yel: '#f8d800',
   stick: '#784810',
-  me: '#3cfc3c',
+  stickShade: '#4c2c08',
+  ownPlayer: '#3cfc3c',
+  darkBlood: '#a80020',
 };
 
-const hex2 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const toChannels = (hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
 
-const rgb2 = (a) =>
-  '#' +
-  a
-    .map((v) =>
-      Math.max(0, Math.min(255, Math.round(v)))
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('');
+const channelToHex = (value) =>
+  Math.max(0, Math.min(255, Math.round(value)))
+    .toString(16)
+    .padStart(2, '0');
 
-export const mix = (h, to, k) => {
-  const A = hex2(h);
-  const B = hex2(to);
-  return rgb2(A.map((v, i) => v + (B[i] - v) * k));
-};
+// share: 0 = all of `from`, 1 = all of `to`
+export function mix(from, to, share) {
+  const target = toChannels(to);
+  const mixed = toChannels(from).map((value, i) => value + (target[i] - value) * share);
+  return '#' + mixed.map(channelToHex).join('');
+}
 
-export const lum = (h) => {
-  const [r, g2, b] = hex2(h);
-  return (0.299 * r + 0.587 * g2 + 0.114 * b) / 255;
-};
+// How bright the eye sees a colour: 0 = black, 1 = white
+export function luminance(hex) {
+  const [red, green, blue] = toChannels(hex);
+  return (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+}
 
-export const dist = (a, b) => {
-  const A = hex2(a);
-  const B = hex2(b);
-  return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]);
-};
+export function colorDistance(a, b) {
+  const other = toChannels(b);
+  return Math.hypot(...toChannels(a).map((value, i) => value - other[i]));
+}

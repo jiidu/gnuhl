@@ -1,9 +1,19 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// Drawing with single pixels: the bitmap font and lines without smoothing.
+// Drawing with single pixels: boxes, the bitmap font and lines without smoothing.
 import { ctx } from '../canvas.js';
 
-// 3x5 bitmap font for name tags
-export const FONT = {
+export function fillBox(color, x, y, width, height, target = ctx) {
+  target.fillStyle = color;
+  target.fillRect(x, y, width, height);
+}
+
+// ---- Text ----
+
+const GLYPH_COLUMNS = 3;
+const GLYPH_ADVANCE = 4; // a letter and the gap after it
+
+// 3x5 bitmaps, row by row from the top left
+const FONT = {
   A: '010101111101101',
   B: '110101110101110',
   C: '011100100100011',
@@ -46,32 +56,52 @@ export const FONT = {
   '!': '010010010000010',
 };
 
-export const textW = (s) => s.length * 4 - 1;
+export const textWidth = (text, stretch = 1) => (text.length * GLYPH_ADVANCE - 1) * stretch;
 
-export function pline(x0, y0, x1, y1, col) {
-  x0 = Math.round(x0);
-  y0 = Math.round(y0);
-  x1 = Math.round(x1);
-  y1 = Math.round(y1);
-  ctx.fillStyle = col;
-  const dx = Math.abs(x1 - x0);
-  const dy = -Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
-  let err = dx + dy;
-  for (let n = 0; n < 400; n++) {
-    ctx.fillRect(x0, y0, 1, 1);
-    if (x0 === x1 && y0 === y1) {
+// stretch: how many pixels wide one dot of the font is
+export function drawText(text, x, y, color, { target = ctx, stretch = 1 } = {}) {
+  target.fillStyle = color;
+  [...text].forEach((letter, index) => {
+    const left = x + index * GLYPH_ADVANCE * stretch;
+    [...(FONT[letter] ?? '')].forEach((dot, i) => {
+      if (dot === '1') {
+        const column = i % GLYPH_COLUMNS;
+        const row = Math.floor(i / GLYPH_COLUMNS);
+        target.fillRect(left + column * stretch, y + row, stretch, 1);
+      }
+    });
+  });
+}
+
+// ---- Lines ----
+
+const MAX_LINE_PIXELS = 400; // longer than any line on the screen
+
+// Bresenham's line: one hard pixel at a time
+export function drawLine(fromX, fromY, toX, toY, color) {
+  let x = Math.round(fromX);
+  let y = Math.round(fromY);
+  const endX = Math.round(toX);
+  const endY = Math.round(toY);
+  const width = Math.abs(endX - x);
+  const height = -Math.abs(endY - y);
+  const stepX = x < endX ? 1 : -1;
+  const stepY = y < endY ? 1 : -1;
+  let error = width + height;
+  ctx.fillStyle = color;
+  for (let i = 0; i < MAX_LINE_PIXELS; i++) {
+    ctx.fillRect(x, y, 1, 1);
+    if (x === endX && y === endY) {
       break;
     }
-    const e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
+    const doubled = 2 * error;
+    if (doubled >= height) {
+      error += height;
+      x += stepX;
     }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
+    if (doubled <= width) {
+      error += width;
+      y += stepY;
     }
   }
 }

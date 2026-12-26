@@ -1,177 +1,141 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // Showing and hiding screens, and moving around in them with the keyboard.
-import { ac } from '../audio/context.js';
-import { menuMusic } from '../audio/music.js';
+import { updateMusic } from '../audio/music.js';
 import { $ } from '../dom.js';
-import { hud } from '../hud.js';
-import { intro, skipIntro } from '../intro.js';
-import { counted } from '../modes.js';
-import { game } from '../state.js';
-import { leaveStats } from '../stats.js';
+import { isWaitingForPuckOff, skipIntro } from '../intro.js';
+import { leaveGame } from '../modes.js';
+import { game, isLocalGame, isSpectacle } from '../state.js';
 import { refreshServers } from './server-list.js';
-import { changeTeam, drawTeamCards, selectSide, teamSide } from './team-select.js';
-import { nameIn } from './title.js';
+import { drawTeamCards, handleTeamKey } from './team-select.js';
 
-// Screens: title (#menu), team select (#teams), pause (#pause), controls/about window (#dialog)
-const SCREENS = ['menu', 'teams', 'pause', 'dialog', 'stats', 'intro', 'servers'];
+const focus = (element) => element?.focus({ preventScroll: true });
 
-export let screen = 'menu';
+const USABLE_OPTION = '.opt:not([aria-disabled="true"])';
 
-export let dialogBack = 'menu';
+function focusFirstOption(listId) {
+  const option = $(listId).querySelector(USABLE_OPTION);
+  focus(option);
+  markSelected(option);
+}
 
-export const overlayOpen = () => screen !== '';
+// Every screen by the id of its element, and what happens when it opens
+const SCREENS = {
+  menu: () => focusFirstOption('opts-title'),
+  teams() {
+    drawTeamCards();
+    focus($('btn-start'));
+  },
+  servers() {
+    $('mp-name').value = $('name').value;
+    focus($('btn-srv-join'));
+    refreshServers();
+  },
+  dialog: () => focus($('btn-close')), // the controls and about windows
+  pause: () => focusFirstOption('opts-pause'),
+  stats: () => focusFirstOption('opts-stats'),
+  intro() {},
+};
 
-export function show(name, msg) {
-  screen = name || '';
-  for (const s of SCREENS) {
-    $(s).hidden = s !== name;
+export let screen = 'menu'; // the open screen, or '' when only the rink is on view
+
+// message: shown on the title screen, for example why a connection was lost
+export function show(name, message = '') {
+  screen = name;
+  for (const id of Object.keys(SCREENS)) {
+    $(id).hidden = id !== name;
   }
   document.body.classList.toggle('playing', !name);
   document.body.classList.toggle('on-stats', name === 'stats');
   if (name === 'menu') {
-    hud.status.textContent = msg || '';
-    focusFirst('opts-title');
+    $('status').textContent = message;
   }
-  if (name === 'pause') {
-    focusFirst('opts-pause');
-  }
-  if (name === 'teams') {
-    drawTeamCards();
-    $('btn-start').focus({ preventScroll: true });
-  }
-  if (name === 'dialog') {
-    $('btn-close').focus({ preventScroll: true });
-  }
-  if (name === 'servers') {
-    $('mp-name').value = nameIn.value;
-    $('btn-srv-join').focus({ preventScroll: true });
-    refreshServers();
-  }
-  if (name === 'stats') {
-    focusFirst('opts-stats');
-  }
-  if (typeof menuMusic === 'function' && ac) {
-    menuMusic();
-  }
+  SCREENS[name]?.();
+  updateMusic();
 }
 
-function focusFirst(id) {
-  const b = $(id).querySelector('.opt:not([aria-disabled="true"])');
-  if (b) {
-    b.focus({ preventScroll: true });
-    markSel(b);
-  }
+export const hideScreens = () => show('');
+
+export function resumeGame() {
+  hideScreens();
+  game.paused = false;
 }
 
-function markSel(el) {
-  document.querySelectorAll('.opt.sel').forEach((o) => o.classList.remove('sel'));
-  if (el) {
-    el.classList.add('sel');
-  }
-}
-
-// Old call sites
-export function showMenu(msg) {
-  if (counted() && !msg) {
-    game.paused = true;
-    show('pause');
-  } else {
-    show('menu', msg);
-  }
-}
-
-export function hideMenu() {
-  show('');
-}
-
+// Esc, the gamepad's Start and the pause button on a touch screen: one step back
 export function toggleMenu() {
-  if (screen === 'dialog') {
-    show(dialogBack);
-    return;
-  }
-  if (screen === 'teams' || screen === 'servers') {
-    show('menu');
-    return;
-  }
-  if (screen === 'stats') {
-    leaveStats();
-    return;
-  }
-  if (screen === 'intro') {
-    skipIntro();
-    return;
-  }
-  if (intro && intro.step >= 0 && intro.step < 3) {
-    return;
-  } // no pausing in the middle of the countdown
-  if (game.mode === 'attract') {
-    return;
-  }
-  if (screen === 'pause') {
-    show('');
-    game.paused = false;
-  } else if (!screen) {
-    game.paused = counted();
-    show('pause');
+  switch (screen) {
+    case 'dialog':
+    case 'teams':
+    case 'servers':
+      show('menu');
+      break;
+    case 'stats':
+      leaveGame();
+      break;
+    case 'intro':
+      skipIntro();
+      break;
+    case 'pause':
+      resumeGame();
+      break;
+    case '':
+      if (!isWaitingForPuckOff() && !isSpectacle()) {
+        game.paused = isLocalGame(); // an online game goes on behind the menu
+        show('pause');
+      }
+      break;
   }
 }
 
-export function openDialog(which, back) {
-  dialogBack = back;
-  $('dialog-title').textContent = which === 'about' ? 'ABOUT & LICENSE' : 'CONTROLS';
-  $('dlg-controls').hidden = which !== 'controls';
-  $('dlg-about').hidden = which !== 'about';
+export function openDialog(name) {
+  $('dialog-title').textContent = name === 'about' ? 'ABOUT & LICENSE' : 'CONTROLS';
+  $('dlg-controls').hidden = name !== 'controls';
+  $('dlg-about').hidden = name !== 'about';
   show('dialog');
+}
+
+// ---- Moving between the options ----
+
+function markSelected(option) {
+  document.querySelectorAll('.opt.sel').forEach((old) => old.classList.remove('sel'));
+  option?.classList.add('sel');
+}
+
+function moveSelection(direction) {
+  const options = [...$(screen).querySelectorAll(USABLE_OPTION)].filter(
+    (option) => option.offsetParent, // only the visible ones
+  );
+  if (!options.length) {
+    return false;
+  }
+  const current = options.indexOf(document.activeElement);
+  focus(options[(current + direction + options.length) % options.length]);
+  return true;
+}
+
+function handleKey(e) {
+  if (!screen || e.target.tagName === 'INPUT') {
+    return;
+  }
+  const isHandled =
+    (screen === 'teams' && handleTeamKey(e.code)) ||
+    (e.code === 'ArrowDown' && moveSelection(1)) ||
+    (e.code === 'ArrowUp' && moveSelection(-1));
+  if (isHandled) {
+    e.preventDefault();
+  }
 }
 
 export function initScreens() {
   document.addEventListener('focusin', (e) => {
-    if (e.target.classList && e.target.classList.contains('opt')) {
-      markSel(e.target);
+    if (e.target.classList?.contains('opt')) {
+      markSelected(e.target);
     }
   });
-
   document.addEventListener('mousemove', (e) => {
-    const o = e.target.closest && e.target.closest('.opt');
-    if (o && o !== document.activeElement && !o.matches('[aria-disabled="true"]')) {
-      o.focus({ preventScroll: true });
+    const option = e.target.closest?.(USABLE_OPTION);
+    if (option && option !== document.activeElement) {
+      focus(option);
     }
   });
-
-  // Keyboard: arrows move between options, left/right change teams on the team screen
-  addEventListener('keydown', (e) => {
-    if (!screen) {
-      return;
-    }
-    const typing = e.target && e.target.tagName === 'INPUT';
-    if (screen === 'teams' && !typing) {
-      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-        e.preventDefault();
-        changeTeam(teamSide, e.code === 'ArrowLeft' ? -1 : 1);
-        return;
-      }
-      if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-        e.preventDefault();
-        selectSide(1 - teamSide);
-        return;
-      }
-      if (e.code === 'Enter' && document.activeElement === document.body) {
-        $('btn-start').click();
-        return;
-      }
-    }
-    if ((e.code === 'ArrowDown' || e.code === 'ArrowUp') && !typing) {
-      const list = [...$(screen).querySelectorAll('.opt')].filter(
-        (o) => o.offsetParent && o.getAttribute('aria-disabled') !== 'true',
-      );
-      if (!list.length) {
-        return;
-      }
-      e.preventDefault();
-      const i = list.indexOf(document.activeElement);
-      list[(i + (e.code === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus({
-        preventScroll: true,
-      });
-    }
-  });
+  addEventListener('keydown', handleKey);
 }

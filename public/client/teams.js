@@ -1,10 +1,12 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // Teams: names and colours, and the two teams of the current game.
-import { dist, lum, mix } from './colors.js';
+import { colorDistance, luminance, mix } from './colors.js';
+import { $ } from './dom.js';
 import { buildCrowd } from './graphics/crowd.js';
-import { palCache, spriteCache } from './graphics/sprites.js';
+import { clearSprites } from './graphics/sprites.js';
 
-// Real cities, altered nicknames, no logos. Colours: c1 main, c2 secondary, c3 stripes.
+// Real cities, altered nicknames, no logos.
+// [abbreviation, city, nickname, main colour, second colour, colour of the stripes]
 export const TEAM_DB = [
   ['ANA', 'Anaheim', 'Quacks', '#f47a38', '#111111', '#b9975b'],
   ['BOS', 'Boston', 'Bears', '#111111', '#ffb81c', '#ffb81c'],
@@ -38,80 +40,81 @@ export const TEAM_DB = [
   ['VGK', 'Vegas', 'Knights', '#333f42', '#b4975a', '#b4975a'],
   ['WSH', 'Washington', 'Caps', '#c8102e', '#041e42', '#ffffff'],
   ['WPG', 'Winnipeg', 'Jetz', '#041e42', '#ac162c', '#a2aaad'],
-].map(([abbr, city, name, c1, c2, c3]) => ({ abbr, city, name, c1, c2, c3 }));
+].map(([abbr, city, name, main, second, stripes]) => ({
+  abbr,
+  city,
+  name,
+  main,
+  second,
+  stripes,
+}));
 
-// Home team wears its dark jersey, the away team white with team-coloured stripes (as in the NHL)
-function teamColors(t, away) {
-  const dark = lum(t.c1) < 0.18;
-  const stripe = dist(t.c3, t.c1) > 90 ? t.c3 : lum(t.c1) < 0.5 ? '#ffffff' : '#111111';
-  const helmet = lum(t.c1) > 0.85 ? t.c2 : t.c1;
-  const tag = lum(t.c1) < 0.3 ? mix(t.c1, '#ffffff', 0.55) : t.c1;
-  if (!away) {
+const WHITE = '#ffffff';
+const NEAR_WHITE = '#f0f0f0';
+const DARK_PANTS = '#181828';
+
+// The home team wears its dark jersey, the away team white with team-coloured stripes (as in the NHL)
+function kitFor(team, isAway) {
+  const { main, second, stripes } = team;
+  const helmet = luminance(main) > 0.85 ? second : main;
+  const shared = {
+    team,
+    pads: NEAR_WHITE,
+    pants: luminance(second) < 0.25 ? second : DARK_PANTS,
+    helmet,
+    helmetShine: mix(helmet, WHITE, 0.35),
+  };
+  if (isAway) {
     return {
-      J: t.c1,
-      j: dark ? mix(t.c1, '#ffffff', 0.18) : mix(t.c1, '#000000', 0.28),
-      h: mix(t.c1, '#ffffff', 0.35),
-      W: stripe,
-      N: stripe,
-      O: stripe,
-      S: t.c1,
-      G: lum(t.c2) > 0.85 ? t.c1 : t.c2,
-      D: lum(t.c2) < 0.25 ? t.c2 : '#181828',
-      d: stripe,
-      P: '#f0f0f0',
-      Q: helmet,
-      q: mix(helmet, '#ffffff', 0.35),
-      Y: stripe,
-      tag,
-      team: t,
+      ...shared,
+      jersey: NEAR_WHITE,
+      jerseyShade: '#bcc2d0',
+      jerseyLight: WHITE,
+      stripe: main,
+      socks: NEAR_WHITE,
+      gloves: main,
+      helmetStripe: NEAR_WHITE,
     };
   }
+  const plainStripe = luminance(main) < 0.5 ? WHITE : '#111111';
+  const stripe = colorDistance(stripes, main) > 90 ? stripes : plainStripe;
+  const isDark = luminance(main) < 0.18;
   return {
-    J: '#f0f0f0',
-    j: '#bcc2d0',
-    h: '#ffffff',
-    W: t.c1,
-    N: t.c1,
-    O: t.c1,
-    S: '#f0f0f0',
-    G: t.c1,
-    D: lum(t.c2) < 0.25 ? t.c2 : '#181828',
-    d: t.c1,
-    P: '#f0f0f0',
-    Q: helmet,
-    q: mix(helmet, '#ffffff', 0.35),
-    Y: '#f0f0f0',
-    tag,
-    team: t,
+    ...shared,
+    jersey: main,
+    jerseyShade: isDark ? mix(main, WHITE, 0.18) : mix(main, '#000000', 0.28),
+    jerseyLight: mix(main, WHITE, 0.35),
+    stripe,
+    socks: main,
+    gloves: luminance(second) > 0.85 ? main : second,
+    helmetStripe: stripe,
   };
 }
 
+const MONTREAL = 14;
+const TORONTO = 26;
+
+export let chosenTeams = [MONTREAL, TORONTO]; // indexes in TEAM_DB: home, away
+
+// What the two teams of the game wear, see kitFor
 export const TEAMS = [null, null];
 
-export let teamSel = [14, 26]; // Montreal vs Toronto by default
-
-export function applyTeams(a, b) {
-  teamSel = [a, b];
-  TEAMS[0] = teamColors(TEAM_DB[a], false);
-  TEAMS[1] = teamColors(TEAM_DB[b], true);
-  buildCrowd(TEAM_DB[a], TEAM_DB[b]);
-  spriteCache.clear();
-  for (const k in palCache) {
-    delete palCache[k];
-  }
-  for (const i of [0, 1]) {
-    const T = TEAMS[i];
-    const lab = document.getElementById(i ? 'ab-away' : 'ab-home');
-    const st = document.getElementById(i ? 'st-away' : 'st-home');
-    if (lab) {
-      lab.textContent = T.team.abbr;
-    }
-    if (st) {
-      st.style.background = `linear-gradient(${T.J} 0 50%, ${T.W} 50%)`;
-    }
-  }
+export function applyTeams(home, away) {
+  chosenTeams = [home, away];
+  TEAMS[0] = kitFor(TEAM_DB[home], false);
+  TEAMS[1] = kitFor(TEAM_DB[away], true);
+  buildCrowd(TEAM_DB[home], TEAM_DB[away]);
+  clearSprites();
+  $('ab-home').textContent = TEAMS[0].team.abbr;
+  $('ab-away').textContent = TEAMS[1].team.abbr;
+  $('st-home').style.background = jerseyStripes(TEAMS[0]);
+  $('st-away').style.background = jerseyStripes(TEAMS[1]);
 }
 
-export const NUMS = [19, 7, 2, 11];
+// Slots 0 and 1 are the home team, 2 and 3 the away team
+export const teamOf = (slot) => (slot < 2 ? 0 : 1);
 
-export const tName = (t) => TEAMS[t].team.city + ' ' + TEAMS[t].team.name;
+export const teamName = (index) => `${TEAMS[index].team.city} ${TEAMS[index].team.name}`;
+
+// A CSS background: a small flag in the colours of the jersey
+export const jerseyStripes = (kit) => `linear-gradient(${kit.jersey} 0 50%, ${kit.stripe} 50%)`;

@@ -1,362 +1,317 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// Hosted games (HOST): the game runs in the host's browser.
+// Hosted games (HOST): the game runs in the host's browser. It runs a room (room.js, the same code
+// as the server) and players connect to it directly over WebRTC.
 import * as Room from '../../room.js';
 import * as Sim from '../../sim.js';
-import { esc } from '../dom.js';
-import { handleEvent } from '../events.js';
-import { decals, face, marks } from '../graphics/effects.js';
-import { banner, hud, toast } from '../hud.js';
-import { consume } from '../input/input.js';
-import { hideMenu, showMenu } from '../menus/screens.js';
-import { DEFAULT_RULES, setWinLabel } from '../modes.js';
+import { $, escapeHtml } from '../dom.js';
+import { banner, toast } from '../hud.js';
+import { takeInput } from '../input/input.js';
+import { hideScreens } from '../menus/screens.js';
+import { leaveGame, setUpGame, useDefaultRules } from '../modes.js';
+import { STEP_SECONDS, advanceSimulation, dropUnplayedTime } from '../simulation.js';
 import { game } from '../state.js';
-import { blankStats } from '../stats.js';
 import { closeNet } from './online.js';
-import { ICE, SIGNAL } from './signaling.js';
-import { lerpSnap } from './snapshots.js';
+import { openPeer, openSignaling, parseMessage, sendJson } from './peer.js';
+
+const MAX_SPECTATORS = 8;
+const JOIN_TIMEOUT_MS = 20000;
+const REFUSAL_MS = 300; // the refusal gets this long to arrive before the connection closes
+const MAX_MESSAGE_LENGTH = 2048;
+const MAX_MESSAGES_PER_SECOND = 120; // a normal player sends about 60 inputs a second
+const INFO_GAP_MS = 30000; // how often the server list gets the player count
+const TICK_MS = 8;
+const MAX_CATCH_UP_SECONDS = 0.25;
+
+const LIST_UNREACHABLE = 'Could not reach the server list, so the game cannot be opened.';
 
 export const host = {
   room: null,
-  me: null,
-  sig: null,
-  peers: new Map(),
+  me: null, // the host's own client in the room
+  signaling: null, // the connection to the server list
+  peers: new Map(), // players by id, also those still connecting
   code: '',
   name: '',
-  pw: '',
-  infoAt: 0,
+  password: '',
+  nextInfoAt: 0,
 };
 
-export function startHost(name, gameName, pw) {
+// ---- Opening and closing the game ----
+
+export function startHost(playerName, gameName, password) {
   closeNet();
-  Object.assign(Sim.K, DEFAULT_RULES);
-  setWinLabel();
-  hud.status.textContent = 'Opening your game…';
+  useDefaultRules();
+  $('status').textContent = 'Opening your game…';
   host.room = Room.create('HOST');
   host.name = gameName;
-  host.pw = pw;
+  host.password = password;
   host.code = '';
-  host.me = { name, slot: -1, send() {}, isOpen: () => true };
-  Room.join(host.room, host.me, 8);
-  let sig;
+  host.me = { name: playerName, slot: -1, send() {}, isOpen: () => true };
+  Room.join(host.room, host.me, MAX_SPECTATORS);
+  const query = new URLSearchParams({
+    name: gameName,
+    version: Sim.VERSION,
+    protocol: Sim.PROTOCOL,
+    pw: password ? '1' : '0',
+  });
   try {
-    sig = host.sig = new WebSocket(
-      SIGNAL +
-        '/host?' +
-        new URLSearchParams({
-          name: gameName,
-          version: Sim.VERSION,
-          protocol: Sim.PROTOCOL,
-          pw: pw ? '1' : '0',
-        }),
-    );
-  } catch (e) {
-    stopHost();
-    showMenu('Could not reach the server list, so the game cannot be opened.');
+    host.signaling = openSignaling('/host?' + query);
+  } catch {
+    leaveGame(LIST_UNREACHABLE);
     return;
   }
-  sig.onmessage = (ev) => {
-    let m;
-    try {
-      m = JSON.parse(ev.data);
-    } catch (e) {
-      return;
-    }
-    if (m.t === 'hosted') {
-      // Listed: start playing at once, bots fill the other places until players join
-      host.code = m.code;
-      host.infoAt = 0;
-      game.state = host.room.state;
-      game.mySlot = host.me.slot;
-      game.mode = 'host';
-      game.paused = false;
-      game.prevSnap = game.curSnap = null;
-      game.acc = 0;
-      hostLast = performance.now();
-      hostTicker.start();
-      decals.length = 0;
-      marks.length = 0;
-      face.forEach((f) => {
-        f.teeth = 0;
-        f.bruise = false;
-      });
-      game.stats = blankStats();
-      game.statsAt = -1;
-      game.overInfo = null;
-      game.serverName = gameName;
-      hideMenu();
-      banner(
-        '<b>YOU ARE HOSTING</b><span>' +
-          esc(gameName) +
-          '</span><span class="y">CODE ' +
-          esc(m.code) +
-          '</span><span class="g">KEEP THIS TAB OPEN</span>',
-      );
-    } else if (m.t === 'peer') {
-      addPeer(m.peer);
-    } else if (m.t === 'signal') {
-      const pr = host.peers.get(m.peer);
-      if (pr) {
-        pr.q = pr.q.then(() => peerSignal(pr, m.data)).catch(() => {});
+  host.signaling.onmessage = (e) => handleSignalingMessage(parseMessage(e.data));
+  host.signaling.onclose = handleSignalingLost;
+}
+
+function handleSignalingMessage(message) {
+  const peer = host.peers.get(message?.peer);
+  switch (message?.t) {
+    case 'hosted':
+      startPlaying(message.code);
+      break;
+    case 'peer':
+      addPeer(message.peer);
+      break;
+    case 'signal':
+      peer?.setup.receive(message.data);
+      break;
+    case 'peer-left':
+      if (peer && !peer.client) {
+        dropPeer(peer);
       }
-    } else if (m.t === 'peer-left') {
-      const pr = host.peers.get(m.peer);
-      if (pr && !pr.client) {
-        dropPeer(pr);
-      }
-    }
-  };
-  sig.onclose = () => {
-    if (host.sig !== sig) {
-      return;
-    }
-    host.sig = null;
-    if (game.mode === 'host') {
-      banner('<b>SERVER LIST LOST</b><span>THE GAME GOES ON, BUT NEW PLAYERS CANNOT JOIN</span>');
-    } else {
-      stopHost();
-      showMenu('Could not reach the server list, so the game cannot be opened.');
-    }
-  };
+      break;
+  }
+}
+
+function handleSignalingLost() {
+  host.signaling = null;
+  if (game.mode === 'host') {
+    banner('<b>SERVER LIST LOST</b><span>THE GAME GOES ON, BUT NEW PLAYERS CANNOT JOIN</span>');
+  } else {
+    leaveGame(LIST_UNREACHABLE);
+  }
+}
+
+// The game is on the list: start playing at once, bots fill the other places until players join
+function startPlaying(code) {
+  host.code = code;
+  host.nextInfoAt = 0;
+  setUpGame({ mode: 'host', mySlot: host.me.slot, state: host.room.state });
+  dropUnplayedTime();
+  lastTickAt = performance.now();
+  ticker.start();
+  game.serverName = host.name;
+  hideScreens();
+  banner(
+    `<b>YOU ARE HOSTING</b><span>${escapeHtml(host.name)}</span>` +
+      `<span class="y">CODE ${escapeHtml(code)}</span><span class="g">KEEP THIS TAB OPEN</span>`,
+  );
 }
 
 export function stopHost() {
   if (!host.room) {
     return;
   }
-  hostTicker.stop();
-  if (host.sig) {
-    host.sig.onclose = null;
-    try {
-      host.sig.close();
-    } catch (e) {}
-    host.sig = null;
+  ticker.stop();
+  if (host.signaling) {
+    host.signaling.onclose = null;
+    host.signaling.close();
+    host.signaling = null;
   }
-  for (const pr of [...host.peers.values()]) {
-    try {
-      pr.ch.close();
-      pr.pc.close();
-    } catch (e) {}
-  }
-  host.peers.clear();
+  const peers = [...host.peers.values()];
+  host.peers.clear(); // first, so that closing a connection does not announce a player who left
+  peers.forEach(closePeer);
   host.room = null;
   host.me = null;
 }
 
-const sigSend = (m) => {
-  if (host.sig && host.sig.readyState === 1) {
-    host.sig.send(JSON.stringify(m));
-  }
-};
+// ---- Players ----
 
 // A player asks to join: open a connection with a data channel and send them an offer
 function addPeer(id) {
   if (!host.room) {
     return;
   }
-  const pc = new RTCPeerConnection({ iceServers: ICE });
-  const ch = pc.createDataChannel('game');
-  const pr = { id, pc, ch, client: null, q: Promise.resolve(), msgs: 0, window: 0, held: [] };
-  host.peers.set(id, pr);
-  // Candidates wait until the offer has gone, so the other side never gets them first
-  const ice = (c) => sigSend({ t: 'signal', peer: id, data: { ice: c } });
-  pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      pr.held ? pr.held.push(e.candidate) : ice(e.candidate);
+  const setup = openPeer((data) => sendJson(host.signaling, { t: 'signal', peer: id, data }));
+  const channel = setup.connection.createDataChannel('game');
+  const peer = { id, setup, channel, client: null, messages: 0, secondStartedAt: 0 };
+  host.peers.set(id, peer);
+  setup.connection.onconnectionstatechange = () => {
+    if (['failed', 'closed'].includes(setup.connection.connectionState)) {
+      dropPeer(peer);
     }
   };
-  pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-      dropPeer(pr);
-    }
-  };
-  ch.onmessage = (e) => peerMessage(pr, e.data);
-  ch.onclose = () => dropPeer(pr);
-  pr.q = pr.q
-    .then(() => pc.createOffer())
-    .then((o) => pc.setLocalDescription(o))
-    .then(() => {
-      sigSend({ t: 'signal', peer: id, data: { sdp: pc.localDescription } });
-      pr.held.forEach(ice);
-      pr.held = null;
-    })
-    .catch(() => dropPeer(pr));
+  channel.onmessage = (e) => handlePeerText(peer, e.data);
+  channel.onclose = () => dropPeer(peer);
+  setup.offer().catch(() => dropPeer(peer));
   setTimeout(() => {
-    if (!pr.client) {
-      dropPeer(pr);
+    if (!peer.client) {
+      dropPeer(peer); // never got through
     }
-  }, 20000); // never got through
+  }, JOIN_TIMEOUT_MS);
 }
 
-async function peerSignal(pr, d) {
-  if (d && d.sdp) {
-    await pr.pc.setRemoteDescription(d.sdp);
-  } else if (d && d.ice) {
-    await pr.pc.addIceCandidate(d.ice);
-  }
-}
-
-function peerMessage(pr, text) {
-  if (typeof text !== 'string' || text.length > 2048 || !host.room) {
-    return;
-  }
+function isFlooding(peer) {
   const now = performance.now();
-  if (now - pr.window >= 1000) {
-    pr.window = now;
-    pr.msgs = 0;
+  if (now - peer.secondStartedAt >= 1000) {
+    peer.secondStartedAt = now;
+    peer.messages = 0;
   }
-  if (++pr.msgs > 120) {
-    return;
-  } // a normal player sends ~60 inputs a second
-  let m;
-  try {
-    m = JSON.parse(text);
-  } catch (e) {
+  peer.messages++;
+  return peer.messages > MAX_MESSAGES_PER_SECOND;
+}
+
+function handlePeerText(peer, text) {
+  if (typeof text !== 'string' || text.length > MAX_MESSAGE_LENGTH || !host.room) {
     return;
   }
-  const out = (o) => {
-    if (pr.ch.readyState === 'open') {
-      pr.ch.send(JSON.stringify(o));
-    }
-  };
-  if (!pr.client) {
+  if (isFlooding(peer)) {
+    return;
+  }
+  const message = parseMessage(text);
+  if (!message) {
+    return;
+  }
+  if (!peer.client) {
     // The first message says who they are
-    if (m.t !== 'hello') {
-      return;
+    if (message.t === 'hello') {
+      welcomePeer(peer, message);
     }
-    const refuse = (why) => {
-      out({ t: 'error', text: why });
-      setTimeout(() => dropPeer(pr), 300);
-    };
-    if (m.v !== Sim.PROTOCOL) {
-      return refuse('This game runs a different version of GnuHL. Reload the page.');
-    }
-    if (host.pw && m.pw !== host.pw) {
-      return refuse('Wrong or missing password.');
-    }
-    const client = {
-      name: Room.cleanName(m.name, host.room.clients.size + 1),
-      slot: -1,
-      send: (t) => {
-        if (pr.ch.readyState === 'open') {
-          pr.ch.send(t);
-        }
-      },
-      isOpen: () => pr.ch.readyState === 'open',
-    };
-    const slot = Room.join(host.room, client, 8);
-    if (slot === null) {
-      return refuse('This game is full.');
-    }
-    pr.client = client;
-    host.infoAt = 0;
-    out({
-      t: 'welcome',
-      slot,
-      room: host.code,
-      server: host.name,
-      motd: '',
-      rules: {},
-      protocol: Sim.PROTOCOL,
-    });
-    toast(client.name.toUpperCase() + (slot >= 0 ? ' JOINED' : ' IS WATCHING'));
-    return;
-  }
-  if (m.t === 'in') {
-    Room.input(host.room, pr.client, m.i);
-  } else if (m.t === 'ping' && Number.isFinite(m.ts)) {
-    out({ t: 'pong', ts: m.ts });
+  } else if (message.t === 'in') {
+    Room.input(host.room, peer.client, message.i);
+  } else if (message.t === 'ping' && Number.isFinite(message.ts)) {
+    sendJson(peer.channel, { t: 'pong', ts: message.ts });
   }
 }
 
-function dropPeer(pr) {
-  if (host.peers.get(pr.id) !== pr) {
-    return;
-  }
-  host.peers.delete(pr.id);
-  try {
-    pr.ch.close();
-    pr.pc.close();
-  } catch (e) {}
-  if (pr.client && host.room) {
-    const moved = Room.leave(host.room, pr.client);
-    if (game.mode === 'host') {
-      toast(
-        pr.client.name.toUpperCase() +
-          ' LEFT' +
-          (moved ? ' · ' + moved.name.toUpperCase() + ' PLAYS' : ''),
-      );
-    }
-    host.infoAt = 0;
-  }
+function refusePeer(peer, reason) {
+  sendJson(peer.channel, { t: 'error', text: reason });
+  setTimeout(() => dropPeer(peer), REFUSAL_MS);
 }
 
-// The host's own frame: its input goes straight into the room, which steps and sends snapshots
-// The hosted game runs on the clock, not on the screen: a browser stops drawing a tab in the
+function welcomePeer(peer, hello) {
+  if (hello.v !== Sim.PROTOCOL) {
+    refusePeer(peer, 'This game runs a different version of GnuHL. Reload the page.');
+    return;
+  }
+  if (host.password && hello.pw !== host.password) {
+    refusePeer(peer, 'Wrong or missing password.');
+    return;
+  }
+  const isOpen = () => peer.channel.readyState === 'open';
+  const client = {
+    name: Room.cleanName(hello.name, host.room.clients.size + 1),
+    slot: -1,
+    isOpen,
+    send(text) {
+      if (isOpen()) {
+        peer.channel.send(text);
+      }
+    },
+  };
+  const slot = Room.join(host.room, client, MAX_SPECTATORS);
+  if (slot === null) {
+    refusePeer(peer, 'This game is full.');
+    return;
+  }
+  peer.client = client;
+  host.nextInfoAt = 0;
+  sendJson(peer.channel, {
+    t: 'welcome',
+    slot,
+    room: host.code,
+    server: host.name,
+    motd: '',
+    rules: {},
+    protocol: Sim.PROTOCOL,
+  });
+  toast(client.name.toUpperCase() + (slot >= 0 ? ' JOINED' : ' IS WATCHING'));
+}
+
+function closePeer(peer) {
+  peer.channel.close();
+  peer.setup.connection.close();
+}
+
+function dropPeer(peer) {
+  if (host.peers.get(peer.id) !== peer) {
+    return;
+  }
+  host.peers.delete(peer.id);
+  closePeer(peer);
+  if (!peer.client || !host.room) {
+    return;
+  }
+  const replacement = Room.leave(host.room, peer.client);
+  if (game.mode === 'host') {
+    const news = replacement ? ` · ${replacement.name.toUpperCase()} PLAYS` : '';
+    toast(`${peer.client.name.toUpperCase()} LEFT${news}`);
+  }
+  host.nextInfoAt = 0;
+}
+
+// ---- Running the game ----
+// A hosted game runs on the clock, not on the screen: a browser stops drawing a tab in the
 // background, but the game must go on for the others. A worker's timer keeps ticking there.
-let hostLast = 0;
 
-let hostInp = {};
+let lastTickAt = 0;
+let hostInput = {}; // the host's own controls, from the latest frame
 
-const hostTicker = (() => {
+function createTicker(onTick) {
   try {
-    const src =
-      'let t=null;onmessage=e=>{clearInterval(t);t=e.data?setInterval(()=>postMessage(0),e.data):null}';
-    const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-    w.onmessage = () => hostAdvance();
-    return { start: () => w.postMessage(8), stop: () => w.postMessage(0) };
-  } catch (e) {
-    let t = null; // No workers here (a page opened from a file): a plain timer, slower in the background
-    return {
-      start: () => {
-        clearInterval(t);
-        t = setInterval(hostAdvance, 8);
-      },
-      stop: () => {
-        clearInterval(t);
-        t = null;
-      },
+    const source = `
+      let timer = null;
+      onmessage = ({ data: milliseconds }) => {
+        clearInterval(timer);
+        timer = milliseconds ? setInterval(() => postMessage(0), milliseconds) : null;
+      };`;
+    const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+    worker.onmessage = onTick;
+    return { start: () => worker.postMessage(TICK_MS), stop: () => worker.postMessage(0) };
+  } catch {
+    // No workers here (a page opened from a file): a plain timer, slower in the background
+    let timer = null;
+    const stop = () => clearInterval(timer);
+    const start = () => {
+      stop();
+      timer = setInterval(onTick, TICK_MS);
     };
+    return { start, stop };
   }
-})();
+}
 
-function hostAdvance() {
+const ticker = createTicker(() => advanceHostedGame());
+
+function stepRoom() {
+  // In the background the host's own player stands still: no keys reach a hidden tab
+  Room.input(host.room, host.me, takeInput(document.hidden ? {} : hostInput));
+  return Room.step(host.room, STEP_SECONDS);
+}
+
+function advanceHostedGame() {
   if (game.mode !== 'host' || !host.room) {
     return;
   }
   const now = performance.now();
-  game.acc += Math.min(0.25, (now - hostLast) / 1000);
-  hostLast = now;
-  // In the background the host's own player stands still: no keys reach a hidden tab
-  const inp = document.hidden ? {} : hostInp;
-  while (game.acc >= 1 / 60) {
-    Room.input(host.room, host.me, consume(inp));
-    game.prevSnap = game.curSnap || Sim.snapshot(game.state);
-    const events = Room.step(host.room, 1 / 60);
-    game.curSnap = Sim.snapshot(game.state);
-    for (const e of events) {
-      handleEvent(e);
-    }
-    game.acc -= 1 / 60;
-  }
-  if (host.sig && now >= host.infoAt) {
-    // The player count for the list, every 30 s and soon after someone joins or leaves
-    host.infoAt = now + 30000;
-    let players = 0;
-    let spectators = 0;
-    for (const c of host.room.clients) {
-      c.slot >= 0 ? players++ : spectators++;
-    }
-    sigSend({ t: 'info', players, spectators });
-  }
+  const seconds = Math.min(MAX_CATCH_UP_SECONDS, (now - lastTickAt) / 1000);
+  lastTickAt = now;
+  advanceSimulation(seconds, stepRoom);
+  sendInfo(now);
 }
 
-export function hostFrame(inp) {
-  hostInp = inp;
-  hostAdvance();
-  if (!game.curSnap) {
-    game.curSnap = Sim.snapshot(game.state);
+// The player count for the list, now and then and soon after someone joins or leaves
+function sendInfo(now) {
+  if (!host.signaling || now < host.nextInfoAt) {
+    return;
   }
-  return game.prevSnap
-    ? lerpSnap(game.prevSnap, game.curSnap, Math.min(1, game.acc * 60))
-    : game.curSnap;
+  host.nextInfoAt = now + INFO_GAP_MS;
+  const clients = [...host.room.clients];
+  const players = clients.filter((client) => client.slot >= 0).length;
+  sendJson(host.signaling, { t: 'info', players, spectators: clients.length - players });
+}
+
+// The host's own frame: its input goes straight into the room
+export function advanceHostFrame(input) {
+  hostInput = input;
+  advanceHostedGame();
 }

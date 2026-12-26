@@ -1,355 +1,244 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// Draws skaters, goalies and the puck.
-import * as Sim from '../../sim.js';
+// Draws the skaters: the body, the stick, the marks of a hard game and what is above the head.
+import { PLAYER } from '../../sim.js';
 import { ctx } from '../canvas.js';
-import { C } from '../colors.js';
+import { COLORS } from '../colors.js';
 import { game } from '../state.js';
-import { NUMS } from '../teams.js';
-import { SX, SY } from './camera.js';
-import { face, skateEffects, skating } from './effects.js';
-import { FONT, pline, textW } from './pixels.js';
-import { GLIDE, LEGS } from './sprite-data.js';
-import { HELMET, LEAN, gnus, look, pal, sprite } from './sprites.js';
+import { TEAMS, teamOf } from '../teams.js';
+import { toPixel, toScreenX, toScreenY } from './camera.js';
+import { faces } from './effects.js';
+import { drawCallBubble, drawMeter, drawNameTag, drawOwnMarker } from './markers.js';
+import { drawLine, fillBox } from './pixels.js';
+import { addSkateEffects, legsFor, trackSkater } from './skating.js';
+import { areGnus, skaterSprite } from './sprites.js';
 
-export function drawGoalie(g, gi) {
-  const team = gi === 0 ? 1 : 0;
-  const pose = g[2] || 0;
-  const P = pal(team, gi === 0 ? 4 : 5);
-  const spr =
-    pose === 3
-      ? sprite(
-          'gbf' + gi,
-          () => HELMET(gi === 0 ? look().G_BUTTER_F : look().G_BUTTER_B, gi === 0 ? 6 : 8, 3),
-          P,
-        )
-      : sprite(
-          'g' + gi,
-          () => HELMET(gi === 0 ? look().G_FRONT : look().G_BACK, gi === 0 ? 6 : 8, 3),
-          P,
-        );
-  const px = Math.round(SX(g[0], g[1]));
-  const py = Math.round(SY(g[1]));
-  const top = py - spr.height + 1;
-  const cy = top + 17;
-  ctx.drawImage(spr, px - 15, top);
-  if (pose === 1) {
-    // glove stretched out to the left
-    ctx.fillStyle = '#000';
-    ctx.fillRect(px - 20, cy - 2, 7, 6);
-    ctx.fillRect(px - 28, cy - 4, 9, 10);
-    ctx.fillStyle = P.J;
-    ctx.fillRect(px - 19, cy - 1, 6, 4);
-    ctx.fillStyle = P.G;
-    ctx.fillRect(px - 27, cy - 3, 7, 8);
-    ctx.fillStyle = '#fcfcfc';
-    ctx.fillRect(px - 25, cy - 1, 3, 3);
-    ctx.fillStyle = '#fcfcfc';
-    ctx.fillRect(px - 32, cy - 2, 3, 1);
-    ctx.fillRect(px - 31, cy + 3, 2, 1);
-  } else if (pose === 2) {
-    // blocker punched out to the right
-    ctx.fillStyle = '#000';
-    ctx.fillRect(px + 13, cy - 2, 8, 6);
-    ctx.fillRect(px + 20, cy - 7, 10, 15);
-    ctx.fillStyle = P.J;
-    ctx.fillRect(px + 13, cy - 1, 7, 4);
-    ctx.fillStyle = P.L;
-    ctx.fillRect(px + 21, cy - 6, 8, 13);
-    ctx.fillStyle = P.J;
-    ctx.fillRect(px + 21, cy, 8, 2);
-    ctx.fillStyle = '#fcfcfc';
-    ctx.fillRect(px + 32, cy - 2, 3, 1);
-    ctx.fillRect(px + 32, cy + 3, 2, 1);
+const SPRITE_WIDTH = 24;
+const HALF_WIDTH = SPRITE_WIDTH / 2;
+
+// A snapshot carries a player as an array to keep the messages short; this gives the numbers names
+const readPlayer = (data) => ({
+  x: data[PLAYER.X],
+  z: data[PLAYER.Z],
+  facingX: data[PLAYER.FACING_X],
+  facingZ: data[PLAYER.FACING_Z],
+  isStunned: !!data[PLAYER.STUNNED],
+  windup: data[PLAYER.WINDUP], // seconds the button has been down, -1 = it is up
+  isDeflecting: !!data[PLAYER.DEFLECTING],
+  speed: data[PLAYER.SPEED],
+  isLunging: !!data[PLAYER.LUNGING],
+  stickX: data[PLAYER.STICK_X],
+  stickZ: data[PLAYER.STICK_Z],
+  call: data[PLAYER.CALL],
+  skate: data[PLAYER.SKATE],
+  lean: data[PLAYER.LEAN],
+  isSwinging: !!data[PLAYER.SWINGING],
+  isDashing: !!data[PLAYER.DASHING],
+  hasHelmet: !!data[PLAYER.HELMET],
+});
+
+// ---- Knocked down ----
+
+// Flat on the ice, seeing stars
+function drawFallen(player, slot, px, py) {
+  const sprite = skaterSprite({
+    team: teamOf(slot),
+    slot,
+    facing: 'front',
+    legs: 'GLIDE',
+    lean: 0,
+    hasHelmet: player.hasHelmet,
+    isFlipped: false,
+  });
+  ctx.save();
+  ctx.translate(px, py - 6);
+  ctx.rotate(((player.facingX < 0 ? -1 : 1) * Math.PI) / 2);
+  ctx.drawImage(sprite, -HALF_WIDTH, -17);
+  ctx.restore();
+  for (let star = 0; star < 3; star++) {
+    const angle = game.time * 5 + star * 2.1;
+    const x = px + Math.round(Math.cos(angle) * 9);
+    const y = py - 18 + Math.round(Math.sin(angle) * 3);
+    fillBox(COLORS.yellow, x, y, 2, 2);
+  }
+  if (slot === game.mySlot) {
+    drawOwnMarker(px, py - 28);
   }
 }
 
-const TOOTH_ORDER = [11, 13, 9, 12, 14, 10];
+// ---- The stick ----
 
-// Own player: a green arrow with a black outline, easy to spot on white ice and dark jerseys
-function meMarker(px, y) {
-  ctx.fillStyle = '#000';
-  for (let r = 0; r < 6; r++) {
-    ctx.fillRect(px - 5 + r, y - 6 + r, 11 - r * 2, 1);
+// Celebrating: short arms raised beside the helmet, the stick held crosswise in one glove
+function drawRaisedStick(kit, px, top, isFlipped) {
+  const side = isFlipped ? -1 : 1;
+  const gloveY = top + 2;
+  for (const arm of [-1, 1]) {
+    drawLine(px + 8 * arm, top + 14, px + 9 * arm, gloveY + 3, COLORS.black);
+    drawLine(px + 9 * arm, top + 14, px + 10 * arm, gloveY + 3, kit.jersey);
   }
-  ctx.fillStyle = C.me;
-  for (let r = 0; r < 4; r++) {
-    ctx.fillRect(px - 3 + r, y - 5 + r, 7 - r * 2, 1);
+  const shaftEnd = px + 3 * side;
+  const bladeEnd = px + 29 * side;
+  drawLine(shaftEnd, gloveY, bladeEnd, gloveY, COLORS.stick);
+  drawLine(shaftEnd, gloveY + 1, bladeEnd, gloveY + 1, COLORS.stickShade);
+  fillBox(COLORS.black, side > 0 ? bladeEnd - 1 : bladeEnd - 4, gloveY - 1, 6, 3);
+  for (const arm of [-1, 1]) {
+    fillBox(COLORS.black, px + 10 * arm - 3, gloveY - 2, 6, 6);
+    fillBox(kit.gloves, px + 10 * arm - 2, gloveY - 1, 4, 4);
   }
 }
 
-export function drawPlayer(p, i, v, t, dt, isReplay) {
-  const [x, z, fx, fz, stun, side, windup, defl, speed] = p;
-  const skate = p[14] || 0;
-  const lean = p[15] || 0;
-  const charge = p[16] ?? -1;
-  const swinging = p[17] || 0;
-  const team = i < 2 ? 0 : 1;
-  const P = pal(team, i);
-  const px = Math.round(SX(x, z));
-  const py = Math.round(SY(z));
-  const st = skating[i];
+// The stick goes up behind the player, higher the longer the button is down
+function drawWindup(windup, handsX, handsY, side) {
+  const bladeX = handsX - 10 * side;
+  const bladeY = handsY - 13 - Math.min(7, windup * 8);
+  drawLine(handsX, handsY, bladeX, bladeY, COLORS.stick);
+  drawLine(handsX + 1, handsY, bladeX + 1, bladeY, COLORS.stick);
+  fillBox(COLORS.black, bladeX - 2, bladeY, 5, 2);
+}
+
+function drawStickOnIce(player, bladeX, bladeY, handsX, handsY, side) {
+  drawLine(handsX, handsY, bladeX, bladeY, COLORS.stick);
+  drawLine(handsX + 1, handsY, bladeX + 1, bladeY, COLORS.stickShade);
+  const x = Math.round(bladeX);
+  const y = Math.round(bladeY);
+  const bladeColor = player.isDeflecting ? COLORS.yellow : COLORS.black;
+  fillBox(bladeColor, side > 0 ? x : x - 5, y, 6, 2);
+  if (player.isSwinging) {
+    for (let streak = 1; streak < 5; streak++) {
+      fillBox(COLORS.white, x - streak * 3 * side, y - streak * 2, 2, 1);
+    }
+  }
+}
+
+function drawStick(player, px, py) {
+  const reach = player.isDeflecting ? 2 : 0; // stretched out to tip the puck
+  const rinkX = player.x + player.stickX + player.facingX * reach;
+  const rinkZ = player.z + player.stickZ + player.facingZ * reach;
+  const bladeX = toScreenX(rinkX, rinkZ);
+  const bladeY = toScreenY(rinkZ);
+  const side = bladeX > px ? 1 : -1;
+  const handsX = px + 9 * side;
+  const handsY = py - 15;
+  if (player.windup >= 0) {
+    drawWindup(player.windup, handsX, handsY, side);
+  } else {
+    drawStickOnIce(player, bladeX, bladeY, handsX, handsY, side);
+  }
+}
+
+// ---- The face ----
+
+// Columns of the sprite, in the order the teeth go
+const TOOTH_COLUMNS = [11, 13, 9, 12, 14, 10];
+const TOOTH_ROW = { gnu: 12, human: 9 };
+const BLACK_EYE_PIXELS = [
+  [7, 6],
+  [7, 7],
+  [8, 7],
+  [9, 7],
+];
+
+function drawFaceDamage(slot, left, top, isFlipped) {
+  const { missingTeeth, hasBlackEye } = faces[slot];
+  const dot = (color, column, row) => {
+    const x = left + (isFlipped ? SPRITE_WIDTH - 1 - column : column);
+    fillBox(color, x, top + row, 1, 1);
+  };
+  const toothRow = areGnus() ? TOOTH_ROW.gnu : TOOTH_ROW.human;
+  for (const column of TOOTH_COLUMNS.slice(0, missingTeeth)) {
+    dot(COLORS.black, column, toothRow);
+  }
+  if (hasBlackEye) {
+    BLACK_EYE_PIXELS.forEach(([column, row]) => dot('#6c3c8c', column, row));
+  }
+}
+
+// ---- Streaks behind a fast player ----
+
+function drawStreaks(player, px, py, top) {
+  if (player.isDashing && player.speed > 40) {
+    const x = px - Math.round(player.facingX * 14) - 6;
+    for (let i = 0; i < 2; i++) {
+      fillBox('#c4d4e8', x + i * 8, py - 2 - i * 3, 5, 1);
+    }
+  }
+  if (player.isLunging) {
+    const x = px - Math.round(player.facingX * 16) - 4;
+    for (let i = 0; i < 3; i++) {
+      fillBox(COLORS.steel, x + i * 4, top + 10 + i * 6, 6, 1);
+    }
+  }
+}
+
+// ---- Everything ----
+
+// From the head upwards: the button's meter, the own marker, a call and the name
+function drawAboveHead(player, slot, name, px, top) {
+  if (player.windup >= 0) {
+    drawMeter(player.windup, px, top - 6);
+  }
+  let y = top - 7;
+  if (slot === game.mySlot) {
+    drawOwnMarker(px, y);
+    y -= 8;
+  }
+  if (player.call) {
+    drawCallBubble(player.call, px, y);
+    y -= 11;
+  }
+  if (name) {
+    drawNameTag(name, px, y);
+  }
+}
+
+function drawStanding(player, slot, legs, { px, py, isCelebrating }) {
+  const team = teamOf(slot);
+  const isSeenFromBehind = player.facingZ < 0.15;
+  const isFlipped = player.facingX < -0.2;
+  const sprite = skaterSprite({
+    team,
+    slot,
+    facing: isSeenFromBehind ? 'back' : 'front',
+    legs,
+    lean: player.lean,
+    hasHelmet: player.hasHelmet,
+    isFlipped,
+  });
+  const left = px - HALF_WIDTH;
+  const top = py - sprite.height + 1;
+  const drawTheStick = () => {
+    if (isCelebrating) {
+      drawRaisedStick(TEAMS[team], px, top, isFlipped);
+    } else {
+      drawStick(player, px, py);
+    }
+  };
+  if (isSeenFromBehind) {
+    drawTheStick(); // the body is in front of it
+    ctx.drawImage(sprite, left, top);
+  } else {
+    ctx.drawImage(sprite, left, top);
+    drawFaceDamage(slot, left, top, isFlipped);
+    drawTheStick();
+  }
+  return top;
+}
+
+export function drawPlayer(view, slot, dt, isReplay) {
+  const player = readPlayer(view.p[slot]);
+  const [px, py] = toPixel(player.x, player.z);
   if (!isReplay) {
-    if (dt > 0) {
-      st.vx = (x - st.x) / dt;
-      st.vz = (z - st.z) / dt;
-    }
-    st.x = x;
-    st.z = z;
+    trackSkater(slot, player, dt);
   }
-  if (stun) {
-    // Knocked flat on the ice, seeing stars
-    const hm = p[20] !== 0;
-    const spr = sprite(
-      'f' + team + '_' + i + 'GLIDE' + hm,
-      () => (hm ? HELMET(look().FRONT, 6) : look().FRONT).concat(GLIDE),
-      P,
-      false,
-    );
-    ctx.save();
-    ctx.translate(px, py - 6);
-    ctx.rotate(((fx < 0 ? -1 : 1) * Math.PI) / 2);
-    ctx.drawImage(spr, -12, -17);
-    ctx.restore();
-    ctx.fillStyle = C.yel;
-    for (let k = 0; k < 3; k++) {
-      const a = t * 5 + k * 2.1;
-      ctx.fillRect(px + Math.round(Math.cos(a) * 9), py - 18 + Math.round(Math.sin(a) * 3), 2, 2);
-    }
-    if (i === game.mySlot && game.mode !== 'attract') {
-      meMarker(px, py - 28);
-    }
+  if (player.isStunned) {
+    drawFallen(player, slot, px, py);
     return;
   }
-  // Skating animation: alternating pushes, glides, crossovers in turns, hockey stops
-  let frame = 'GLIDE';
-  if (skate === 4) {
-    frame = 'STOP';
-  } else if (skate === 2) {
-    frame = ((t * 6 + i) | 0) % 2 ? 'CROSS' : 'GLIDE';
-  } else if (skate === 1 && speed > 6) {
-    frame = ['PUSHL', 'GLIDE', 'PUSHR', 'GLIDE'][((t * (1.6 + speed * 0.035) + i * 0.37) | 0) % 4];
-  }
+  const legs = legsFor(player, slot);
   if (!isReplay) {
-    skateEffects(i, st, frame, x, z, px, py, fx);
+    addSkateEffects(slot, legs, player.facingX, px, py);
   }
-  const back = fz < 0.15;
-  const flip = fx < -0.2;
-  const hm = p[20] !== 0;
-  const key = (back ? 'b' : 'f') + team + '_' + i + frame + lean + (hm ? 'H' : '');
-  const spr = sprite(
-    key,
-    () =>
-      LEAN(
-        hm
-          ? HELMET(back ? look().BACK : look().FRONT, back ? 8 : 6)
-          : back
-            ? look().BACK
-            : look().FRONT,
-        lean,
-      ).concat(LEGS[frame]),
-    P,
-    flip,
-    back ? NUMS[i] : null,
-  );
-  const celeb = v.cel >= 0 && v.cel === team;
-  const sx0 = px - 12;
-  const sy0 = py - spr.height + 1;
-  // Stick
-  const ext = defl ? 2 : 0;
-  const wbx = x + (p[11] ?? fx * 7) + fx * ext;
-  const wbz = z + (p[12] ?? fz * 7) + fz * ext;
-  const bx = SX(wbx, wbz);
-  const by = SY(wbz);
-  const gx = px + (bx > px ? 9 : -9);
-  const gy = py - 15;
-  const drawStick = () => {
-    if (celeb) {
-      // Celebrating: short arms raised beside the helmet, the stick held crosswise in one glove
-      const s = flip ? -1 : 1;
-      const gy = sy0 + 2;
-      for (const d of [-1, 1]) {
-        pline(px + 8 * d, sy0 + 14, px + 9 * d, gy + 3, '#000');
-        pline(px + 9 * d, sy0 + 14, px + 10 * d, gy + 3, P.J);
-      }
-      // stick across, held by its shaft in the stick-side glove, blade out on the far side
-      const x0 = px + 3 * s;
-      const x1 = px + 29 * s;
-      pline(x0, gy, x1, gy, C.stick);
-      pline(x0, gy + 1, x1, gy + 1, '#4c2c08');
-      ctx.fillStyle = C.k;
-      ctx.fillRect(s > 0 ? x1 - 1 : x1 - 4, gy - 1, 6, 3);
-      for (const d of [-1, 1]) {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(px + 10 * d - 3, gy - 2, 6, 6);
-        ctx.fillStyle = P.G;
-        ctx.fillRect(px + 10 * d - 2, gy - 1, 4, 4);
-      }
-      return;
-    }
-    if (charge >= 0) {
-      // Charging a check: both hands forward, stick held across the chest
-      const yy = sy0 + 17;
-      pline(px - 13, yy, px + 13, yy, C.stick);
-      pline(px - 13, yy + 1, px + 13, yy + 1, '#4c2c08');
-      ctx.fillStyle = '#000';
-      ctx.fillRect(px - 10, yy - 2, 5, 5);
-      ctx.fillRect(px + 5, yy - 2, 5, 5);
-      ctx.fillStyle = P.G;
-      ctx.fillRect(px - 9, yy - 1, 3, 3);
-      ctx.fillRect(px + 6, yy - 1, 3, 3);
-    } else if (windup >= 0) {
-      const hx = gx + (bx > px ? -10 : 10);
-      const hy = gy - 13 - Math.min(7, windup * 8);
-      pline(gx, gy, hx, hy, C.stick);
-      pline(gx + 1, gy, hx + 1, hy, C.stick);
-      ctx.fillStyle = C.k;
-      ctx.fillRect(hx - 2, hy, 5, 2);
-    } else {
-      pline(gx, gy, bx, by, C.stick);
-      pline(gx + 1, gy, bx + 1, by, '#4c2c08');
-      ctx.fillStyle = defl ? C.yel : C.k;
-      ctx.fillRect(Math.round(bx) + (bx > px ? 0 : -5), Math.round(by), 6, 2);
-      if (swinging) {
-        ctx.fillStyle = '#fcfcfc';
-        for (let k = 1; k < 5; k++) {
-          ctx.fillRect(Math.round(bx) + (bx > px ? -k * 3 : k * 3), Math.round(by) - k * 2, 2, 1);
-        }
-      }
-    }
-  };
-  if (back) {
-    drawStick();
-  }
-  ctx.drawImage(spr, sx0, sy0);
-  // Face damage: missing teeth and a black eye
-  if (!back) {
-    const fd = face[i];
-    const fxp = (c) => sx0 + (flip ? 23 - c : c);
-    ctx.fillStyle = '#000';
-    for (let k = 0; k < Math.min(6, fd.teeth); k++) {
-      ctx.fillRect(fxp(TOOTH_ORDER[k]), sy0 + (gnus ? 12 : 9), 1, 1);
-    }
-    if (fd.bruise) {
-      ctx.fillStyle = '#6c3c8c';
-      for (const [c, r] of [
-        [7, 6],
-        [7, 7],
-        [8, 7],
-        [9, 7],
-      ]) {
-        ctx.fillRect(fxp(c), sy0 + r, 1, 1);
-      }
-    }
-  }
-  if (!back) {
-    drawStick();
-  }
-  // Dash: short streaks behind the skates
-  if (p[19] && speed > 40) {
-    ctx.fillStyle = '#c4d4e8';
-    for (let k = 0; k < 2; k++) {
-      ctx.fillRect(px - Math.round(fx * 14) - 6 + k * 8, py - 2 - k * 3, 5, 1);
-    }
-  }
-  // Speed lines while lunging into a check
-  if (p[9]) {
-    ctx.fillStyle = '#9c9ca8';
-    for (let k = 0; k < 3; k++) {
-      ctx.fillRect(px - Math.round(fx * 16) - 4 + k * 4, sy0 + 10 + k * 6, 6, 1);
-    }
-  }
-  // Meter above the player
-  const meter = (val, col) => {
-    ctx.fillStyle = C.k;
-    ctx.fillRect(px - 11, sy0 - 6, 22, 4);
-    ctx.fillStyle = col;
-    ctx.fillRect(px - 10, sy0 - 5, Math.round(Math.min(1, val) * 20), 2);
-  };
-  // The button's meter: white = a pass on release, yellow = a shot, red = a slapshot loading
-  if (windup >= 0) {
-    meter(
-      windup / 1.2,
-      windup < Sim.K.PASS_TAP ? '#fcfcfc' : windup < Sim.K.SLAP_HOLD ? C.yel : C.red,
-    );
-  }
-  // Name tag and own-player marker
-  let ty = sy0 - 7;
-  if (i === game.mySlot && game.mode !== 'attract') {
-    meMarker(px, ty);
-    ty -= 8;
-  }
-  // Call bubble: PASS! / SHOOT!
-  const call = p[13] || 0;
-  if (call) {
-    const label = call === 1 ? 'PASS!' : 'SHOOT!';
-    const w = textW(label) + 6;
-    const bx0 = px - (w >> 1);
-    const by0 = ty - 11;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(bx0 - 1, by0 - 1, w + 2, 9);
-    ctx.fillRect(px - 1, by0 + 8, 3, 2);
-    ctx.fillStyle = call === 1 ? '#fcfcfc' : C.yel;
-    ctx.fillRect(bx0, by0, w, 7);
-    ctx.fillRect(px, by0 + 7, 1, 2);
-    ctx.fillStyle = '#000';
-    for (let k = 0; k < label.length; k++) {
-      const gl = FONT[label[k]];
-      if (!gl) {
-        continue;
-      }
-      for (let bb = 0; bb < 15; bb++) {
-        if (gl[bb] === '1') {
-          ctx.fillRect(bx0 + 3 + k * 4 + (bb % 3), by0 + 1 + ((bb / 3) | 0), 1, 1);
-        }
-      }
-    }
-    ty -= 11;
-  }
-  // Every player's name in quiet white: a soft shadow instead of an outline, a little see-through
-  const nm = v.n[i];
-  if (nm) {
-    const str = nm.slice(0, 14).toUpperCase();
-    const x0 = px - (textW(str) >> 1);
-    const y0 = ty - 6;
-    ctx.globalAlpha = 0.7;
-    for (const [col, dx, dy] of [
-      ['#000', 1, 1],
-      ['#fff', 0, 0],
-    ]) {
-      ctx.fillStyle = col;
-      for (let k = 0; k < str.length; k++) {
-        const gl = FONT[str[k]];
-        if (!gl) {
-          continue;
-        }
-        for (let bb = 0; bb < 15; bb++) {
-          if (gl[bb] === '1') {
-            ctx.fillRect(x0 + dx + k * 4 + (bb % 3), y0 + dy + ((bb / 3) | 0), 1, 1);
-          }
-        }
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-}
-
-export function drawPuck(v) {
-  const [x, z] = v.pk;
-  const px = Math.round(SX(x, z));
-  const py = Math.round(SY(z));
-  const h = Math.round(v.pk[3] || 0);
-  const qy = py - h;
-  ctx.fillStyle = C.shadow;
-  ctx.fillRect(px - 3, py + 2, 7, 1);
-  if (h > 0) {
-    ctx.fillStyle = '#9c9ca8';
-    ctx.fillRect(px - 3, py + 1, 7, 2);
-  }
-  ctx.fillStyle = '#000';
-  ctx.fillRect(px - 3, qy - 1, 7, 3);
-  ctx.fillRect(px - 2, qy + 2, 5, 1);
-  ctx.fillStyle = '#505060';
-  ctx.fillRect(px - 2, qy - 2, 5, 1);
-  ctx.fillStyle = '#9c9ca8';
-  ctx.fillRect(px - 1, qy - 2, 2, 1);
+  const isCelebrating = view.cel === teamOf(slot);
+  const top = drawStanding(player, slot, legs, { px, py, isCelebrating });
+  drawStreaks(player, px, py, top);
+  drawAboveHead(player, slot, view.n[slot], px, top);
 }

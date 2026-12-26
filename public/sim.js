@@ -2141,6 +2141,31 @@ function snapshot(s) {
   };
 }
 
+// Where each number is in a snapshot's player array, see snapshot()
+const PLAYER = {
+  X: 0,
+  Z: 1,
+  FACING_X: 2,
+  FACING_Z: 3,
+  STUNNED: 4,
+  SIDE: 5,
+  WINDUP: 6,
+  DEFLECTING: 7,
+  SPEED: 8,
+  LUNGING: 9,
+  DEKING: 10,
+  STICK_X: 11,
+  STICK_Z: 12,
+  CALL: 13, // 0 = none, 1 = pass, 2 = shoot
+  SKATE: 14, // see SKATE
+  LEAN: 15,
+  SWINGING: 17, // 16 and 18 are not in use any more
+  DASHING: 19,
+  HELMET: 20,
+};
+// The ways to skate
+const SKATE = { GLIDE: 0, PUSH: 1, CROSSOVER: 2, STOP: 4 };
+
 const LAYOUT = {
   blue: [L / 2 - 40, L / 2 + 40],
   center: L / 2,
@@ -2211,6 +2236,8 @@ export {
   POST_R,
   EMPTY,
   LAYOUT,
+  PLAYER,
+  SKATE,
   PROTOCOL,
   VERSION,
   RULE_KEYS,

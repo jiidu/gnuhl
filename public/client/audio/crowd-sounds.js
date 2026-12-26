@@ -1,131 +1,148 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// The sound of the crowd: a constant murmur, cheers, oohs and applause.
-import { ac, fnoise, getNoise, live, soundOn } from './context.js';
+// The sound of the crowd: a constant murmur, cheers, oohs and applause. In all of them `strength`
+// goes from 0 (nobody) to about 1 (everybody).
+import { GOALS } from '../../sim.js';
+import { screen } from '../menus/screens.js';
+import { isSpectacle } from '../state.js';
+import {
+  ac,
+  canPlay,
+  envelope,
+  heldEnvelope,
+  makeFilter,
+  makeGain,
+  makeNoiseSource,
+  makeOscillator,
+  playBetween,
+  playNoise,
+  soundOn,
+  sweep,
+} from './context.js';
 
-// Crowd: a constant murmur that swells near the nets, plus cheers, oohs and applause
-const crowdSnd = { gain: null, filt: null };
+let murmurVolume = null;
 
-export function crowdBed(level) {
+function startMurmur() {
+  const murmur = makeNoiseSource({ loop: true });
+  const voices = makeFilter('bandpass', 650, 0.55);
+  const volume = makeGain(0);
+  // A slow wobble makes it sound like many voices rather than a fan
+  const wobble = makeOscillator('sine', 0.37);
+  wobble.connect(makeGain(120)).connect(voices.frequency);
+  wobble.start();
+  murmur
+    .connect(voices)
+    .connect(makeFilter('lowpass', 2200))
+    .connect(volume)
+    .connect(ac.destination);
+  murmur.start();
+  return volume;
+}
+
+// The murmur never stops, only its volume changes
+function setMurmur(level) {
   if (!ac) {
     return;
   }
-  if (!crowdSnd.gain) {
-    const src = ac.createBufferSource();
-    src.buffer = getNoise();
-    src.loop = true;
-    const bp = ac.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 650;
-    bp.Q.value = 0.55;
-    const lp = ac.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 2200;
-    const gn = ac.createGain();
-    gn.gain.value = 0;
-    // slow wobble so it sounds like many voices rather than a fan
-    const lfo = ac.createOscillator();
-    const lg = ac.createGain();
-    lfo.frequency.value = 0.37;
-    lg.gain.value = 120;
-    lfo.connect(lg).connect(bp.frequency);
-    lfo.start();
-    src.connect(bp).connect(lp).connect(gn).connect(ac.destination);
-    src.start();
-    crowdSnd.gain = gn;
-    crowdSnd.filt = bp;
-  }
-  crowdSnd.gain.gain.setTargetAtTime(soundOn ? level : 0, ac.currentTime, 0.35);
+  murmurVolume ??= startMurmur();
+  murmurVolume.gain.setTargetAtTime(soundOn ? level : 0, ac.currentTime, 0.35);
 }
 
-export function cheer(k) {
-  if (!live()) {
+const QUIET_MURMUR = 0.012; // behind the pause menu and the stats
+const NEAR_NET = 70; // rink units: closer than this the crowd starts to get excited
+
+function murmurLevel(view) {
+  if (screen === 'pause' || screen === 'stats') {
+    return QUIET_MURMUR;
+  }
+  if (screen || isSpectacle()) {
+    return 0;
+  }
+  const puckZ = view.pk[1];
+  const toNearestNet = Math.min(...GOALS.map((goal) => Math.abs(puckZ - goal.z)));
+  const excitement = { goal: 0.03, over: 0.05 }[view.ph] ?? 0;
+  return 0.022 + 0.04 * Math.max(0, 1 - toNearestNet / NEAR_NET) + excitement;
+}
+
+// Louder when the puck is near a net, during goals and at the end of a game
+export function updateMurmur(view) {
+  setMurmur(murmurLevel(view));
+}
+
+// One whoop or yell somewhere in the first half of the cheer
+function yell(cheerStart, cheerLength, strength) {
+  const start = cheerStart + Math.random() * cheerLength * 0.5;
+  const pitch = 260 + Math.random() * 280;
+  const voice = makeOscillator('sawtooth');
+  sweep(voice.frequency, start, pitch, pitch * (1.2 + Math.random() * 0.3), 0.5);
+  const mouth = makeFilter('bandpass', 900 + Math.random() * 500, 3);
+  const output = makeGain();
+  envelope(output, start, 0.014 * strength, 0.7, 0.08);
+  voice.connect(mouth).connect(output).connect(ac.destination);
+  playBetween(voice, start, start + 0.75);
+}
+
+export function cheer(strength) {
+  if (!canPlay()) {
     return;
   }
-  const t = ac.currentTime;
-  const src = ac.createBufferSource();
-  const bp = ac.createBiquadFilter();
-  const gn = ac.createGain();
-  src.buffer = getNoise();
-  src.loop = true;
-  bp.type = 'bandpass';
-  bp.frequency.value = 1250;
-  bp.Q.value = 0.5;
-  const peak = 0.2 * k;
-  const len = 2 + 3 * k;
-  gn.gain.setValueAtTime(0.0001, t);
-  gn.gain.exponentialRampToValueAtTime(peak, t + 0.25);
-  gn.gain.setValueAtTime(peak, t + len * 0.35);
-  gn.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  src.connect(bp).connect(gn).connect(ac.destination);
-  src.start(t, Math.random());
-  src.stop(t + len + 0.1);
-  // whoops and yells on top
-  for (let n = 0; n < Math.round(3 + 5 * k); n++) {
-    const at = Math.random() * len * 0.5;
-    const f0 = 260 + Math.random() * 280;
-    const o = ac.createOscillator();
-    const f = ac.createBiquadFilter();
-    const g2 = ac.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(f0, t + at);
-    o.frequency.exponentialRampToValueAtTime(f0 * (1.2 + Math.random() * 0.3), t + at + 0.5);
-    f.type = 'bandpass';
-    f.frequency.value = 900 + Math.random() * 500;
-    f.Q.value = 3;
-    g2.gain.setValueAtTime(0.0001, t + at);
-    g2.gain.exponentialRampToValueAtTime(0.014 * k, t + at + 0.08);
-    g2.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.7);
-    o.connect(f).connect(g2).connect(ac.destination);
-    o.start(t + at);
-    o.stop(t + at + 0.75);
+  const start = ac.currentTime;
+  const length = 2 + 3 * strength;
+  const roar = makeNoiseSource({ loop: true });
+  const output = makeGain();
+  heldEnvelope(output, start, {
+    peak: 0.2 * strength,
+    attack: 0.25,
+    holdUntil: length * 0.35,
+    end: length,
+  });
+  roar
+    .connect(makeFilter('bandpass', 1250, 0.5))
+    .connect(output)
+    .connect(ac.destination);
+  roar.start(start, Math.random());
+  roar.stop(start + length + 0.1);
+
+  const yells = Math.round(3 + 5 * strength);
+  for (let i = 0; i < yells; i++) {
+    yell(start, length, strength);
   }
 }
 
-export function ooh(k) {
-  if (!live()) {
+export function ooh(strength) {
+  if (!canPlay()) {
     return;
   }
-  const t = ac.currentTime;
-  const f = ac.createBiquadFilter();
-  const lp = ac.createBiquadFilter();
-  const gn = ac.createGain();
-  f.type = 'bandpass';
-  f.frequency.value = 480;
-  f.Q.value = 1.6;
-  lp.type = 'lowpass';
-  lp.frequency.value = 900;
-  gn.gain.setValueAtTime(0.0001, t);
-  gn.gain.exponentialRampToValueAtTime(0.09 * k, t + 0.18);
-  gn.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
-  f.connect(lp).connect(gn).connect(ac.destination);
-  for (let n = 0; n < 8; n++) {
-    const o = ac.createOscillator();
-    const f0 = 150 + Math.random() * 90;
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(f0 * 0.86, t + 1.2);
-    o.connect(f);
-    o.start(t + Math.random() * 0.08);
-    o.stop(t + 1.35);
+  const start = ac.currentTime;
+  const mouth = makeFilter('bandpass', 480, 1.6);
+  const output = makeGain();
+  envelope(output, start, 0.09 * strength, 1.3, 0.18);
+  mouth.connect(makeFilter('lowpass', 900)).connect(output).connect(ac.destination);
+  const voices = 8;
+  for (let i = 0; i < voices; i++) {
+    const pitch = 150 + Math.random() * 90;
+    const voice = makeOscillator('sawtooth');
+    sweep(voice.frequency, start, pitch, pitch * 0.86, 1.2);
+    voice.connect(mouth);
+    playBetween(voice, start + Math.random() * 0.08, start + 1.35);
   }
 }
 
-export function applause(k, len) {
-  if (!live()) {
+// Many short claps, fewer and quieter towards the end
+export function applause(strength, seconds = 2.2) {
+  if (!canPlay()) {
     return;
   }
-  len = len || 2.2;
-  for (let n = 0; n < Math.round((60 * k * len) / 2.2); n++) {
-    const at = Math.random() * len;
-    const fade = 1 - at / len;
-    fnoise(
-      'bandpass',
-      1800 + Math.random() * 1800,
-      0,
-      1.4,
-      0.025,
-      0.05 * k * fade * (0.4 + Math.random() * 0.6),
-      at,
-    );
+  const claps = Math.round((60 * strength * seconds) / 2.2);
+  for (let i = 0; i < claps; i++) {
+    const delay = Math.random() * seconds;
+    const fade = 1 - delay / seconds;
+    playNoise({
+      filter: 'bandpass',
+      from: 1800 + Math.random() * 1800,
+      q: 1.4,
+      duration: 0.025,
+      volume: 0.05 * strength * fade * (0.4 + Math.random() * 0.6),
+      delay,
+    });
   }
 }

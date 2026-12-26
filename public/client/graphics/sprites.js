@@ -1,7 +1,8 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // Turns the text sprites into canvases: palettes, helmets, the gnu and human looks, jersey numbers.
+import { jerseyNumber } from '../hud.js';
 import { TEAMS } from '../teams.js';
-import { FONT } from './pixels.js';
+import { drawText, textWidth } from './pixels.js';
 import {
   BACK,
   FRONT,
@@ -11,9 +12,15 @@ import {
   G_BUTTER_B,
   G_BUTTER_F,
   G_FRONT,
+  LEGS,
 } from './sprite-data.js';
 
-// Hair and moustache per player slot (0..3) and goalie (4, 5). Slot 2 is bald.
+// ---- The people, by slot (0..3) and goalie (4 in the top net, 5 in the bottom net) ----
+
+const TOP_GOALIE = 4;
+const BOTTOM_GOALIE = 5;
+
+// [hair, shade]. Slot 2 is bald.
 const HAIR = [
   ['#8c4c14', '#5c2c04'],
   ['#f8d878', '#c8a038'],
@@ -22,128 +29,8 @@ const HAIR = [
   ['#202020', '#000000'],
   ['#c88c3c', '#8c5c14'],
 ];
-
-const MOUSTACHE = ['#5c2c04', '#fcc898', '#303030', '#982c04', '#202020', '#8c5c14'];
-
-export const palCache = {};
-
-export function pal(t, who) {
-  const pk = t + '_' + (who || 0);
-  if (palCache[pk]) {
-    return palCache[pk];
-  }
-  const T = TEAMS[t];
-  const Hh = HAIR[who || 0];
-  const Fu = FUR[who || 0];
-  return (palCache[pk] = {
-    R: Hh[0],
-    r: Hh[1],
-    M: MOUSTACHE[who || 0],
-    T: '#fcfcfc',
-    K: '#000',
-    H: T.G,
-    h: T.h,
-    J: T.J,
-    j: T.j,
-    W: T.W,
-    N: T.N,
-    G: T.G,
-    g: '#fcfcfc',
-    D: T.D,
-    d: T.d,
-    S: T.S,
-    B: '#404048',
-    b: '#d8dce4',
-    F: '#fcc898',
-    f: '#d89860',
-    V: '#a4e4fc',
-    O: T.O,
-    P: T.P,
-    L: '#fce0a8',
-    Q: T.Q,
-    q: T.q,
-    Y: T.Y,
-    U: Fu[0],
-    u: Fu[1],
-    Z: Fu[2],
-    X: '#e8dcc0',
-    x: '#a89870',
-    ...(gnus ? { M: Fu[3] } : {}),
-  });
-}
-
-// Helmet: the top of the hair becomes a team-coloured helmet (the mullet still shows below it at the back)
-export const HELMET = (rows, n, off) =>
-  gnus
-    ? GNU_HELMET(rows, off || 0)
-    : rows.map((r, i) => {
-        if (i >= n) {
-          return r;
-        }
-        let s2 = r.replace(/R/g, 'Q').replace(/r/g, 'q');
-        // white centre stripe on the shell, so the helmet never reads as hair
-        if (i >= 1 && i <= 3) {
-          for (const c of [11 + (off || 0), 12 + (off || 0)]) {
-            if (s2[c] === 'Q' || s2[c] === 'q') {
-              s2 = s2.slice(0, c) + 'Y' + s2.slice(c + 1);
-            }
-          }
-        }
-        return s2;
-      });
-
-// Gnus: the same body with a gnu's head: horns, a long dark face and a beard instead of the moustache.
-// The eyes and the teeth sit where a human's are, so the black eye and missing teeth work the same.
-// Each player slot has its own fur colour. Head rows are written as left halves and mirrored.
-export let gnus = true;
-
-// Rows 0-12 of every player sprite are the head. off pads the head for the wider goalie sprites.
-function gnuize(rows, front, off) {
-  const pad = '.'.repeat(off);
-  return (front ? GNU_HEAD_F : GNU_HEAD_B)
-    .map((r) => pad + r + pad)
-    .concat(
-      rows.slice(13).map((r, i) => {
-        r = r.replace(/R/g, 'M'); // the mullet at the back becomes the mane
-        const beard = front && ['KMMMMMMK', 'KMMMMK', 'KMMK'][i];
-        if (beard) {
-          const c = off + 12 - beard.length / 2;
-          r = r.slice(0, c) + beard + r.slice(c + beard.length);
-        }
-        return r;
-      }),
-    );
-}
-
-// The helmet covers the top of the head; the horns come out through it
-const GNU_HELMET = (rows, off) =>
-  rows.map((r, i) => {
-    if (i < 2 || i > 5) {
-      return r;
-    }
-    const a = 7 + off;
-    const b = 17 + off;
-    let s2 = r.slice(0, a) + r.slice(a, b).replace(/[UuM]/g, 'Q') + r.slice(b);
-    if (i <= 4) {
-      s2 = s2.slice(0, 11 + off) + 'YY' + s2.slice(13 + off);
-    }
-    return s2;
-  });
-
-const HUMAN = { FRONT, BACK, G_FRONT, G_BACK, G_BUTTER_F, G_BUTTER_B };
-
-const GNU = {
-  FRONT: gnuize(FRONT, true, 0),
-  BACK: gnuize(BACK, false, 0),
-  G_FRONT: gnuize(G_FRONT, true, 3),
-  G_BACK: gnuize(G_BACK, false, 3),
-  G_BUTTER_F: gnuize(G_BUTTER_F, true, 3),
-  G_BUTTER_B: gnuize(G_BUTTER_B, false, 3),
-};
-
-export const look = () => (gnus ? GNU : HUMAN);
-
-// Fur, shade, muzzle and beard per player slot (0..3) and goalie (4, 5)
+const MOUSTACHES = ['#5c2c04', '#fcc898', '#303030', '#982c04', '#202020', '#8c5c14'];
+// [fur, shade, muzzle, beard]
 const FUR = [
   ['#8c8078', '#6c6058', '#3c3434', '#202020'],
   ['#a87448', '#80522c', '#3c2818', '#2c1c10'],
@@ -153,58 +40,222 @@ const FUR = [
   ['#b85c34', '#8c3c1c', '#3c1c10', '#202020'],
 ];
 
-export function setGnus(on) {
-  gnus = on;
-  spriteCache.clear();
-  for (const k in palCache) {
-    delete palCache[k];
-  }
+// The colours of a sprite: what each letter of the text sprites means
+function paletteFor(team, person) {
+  const kit = TEAMS[team];
+  const [hair, hairShade] = HAIR[person];
+  const [fur, furShade, muzzle, beard] = FUR[person];
+  return {
+    K: '#000', // outline
+    R: hair,
+    r: hairShade,
+    M: gnus ? beard : MOUSTACHES[person],
+    T: '#fcfcfc', // teeth
+    F: '#fcc898', // skin
+    f: '#d89860', // skin in shade
+    V: '#a4e4fc', // visor
+    J: kit.jersey,
+    j: kit.jerseyShade,
+    h: kit.jerseyLight,
+    W: kit.stripe,
+    N: kit.stripe, // number
+    O: kit.stripe, // logo
+    G: kit.gloves,
+    H: kit.gloves,
+    g: '#fcfcfc', // glove trim
+    D: kit.pants,
+    d: kit.stripe, // stripe of the pants
+    S: kit.socks,
+    B: '#404048', // boots
+    b: '#d8dce4', // blades
+    P: kit.pads,
+    L: '#fce0a8', // blocker
+    Q: kit.helmet,
+    q: kit.helmetShine,
+    Y: kit.helmetStripe,
+    U: fur,
+    u: furShade,
+    Z: muzzle,
+    X: '#e8dcc0', // horns
+    x: '#a89870', // horns in shade
+  };
 }
 
-export const LEAN = (rows, d) =>
-  rows.map((r) => (d > 0 ? '.' + r.slice(0, -1) : d < 0 ? r.slice(1) + '.' : r));
+// ---- Looks: humans and gnus ----
+// Gnus have the same body with a gnu's head: horns, a long dark face and a beard instead of the
+// moustache. The eyes and the teeth sit where a human's are, so the black eye and missing teeth
+// work the same.
 
-export const spriteCache = new Map();
+const HEAD_ROWS = 13; // the first rows of every player sprite are the head
+const HEAD_MIDDLE = 12;
+const GOALIE_PADDING = 3; // the goalie sprites are this much wider on both sides
+const BEARD = ['KMMMMMMK', 'KMMMMK', 'KMMK']; // over the chest, row by row
 
-export function sprite(key, rows, p, flip, num) {
-  const id = key + (flip ? 'f' : '') + (num != null ? '#' + num : '');
-  if (spriteCache.has(id)) {
-    return spriteCache.get(id);
-  }
-  if (typeof rows === 'function') {
-    rows = rows();
-  }
-  const w = Math.max(...rows.map((r) => r.length));
-  const h = rows.length;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d');
-  rows.forEach((r, y) => {
-    for (let x = 0; x < r.length; x++) {
-      const ch = r[x];
-      if (ch === '.') {
-        continue;
-      }
-      g.fillStyle = p[ch] || '#f0f';
-      g.fillRect(flip ? w - 1 - x : x, y, 1, 1);
-    }
+const overlay = (row, text, at) => row.slice(0, at) + text + row.slice(at + text.length);
+
+function giveGnuHead(rows, head, { hasBeard = false, padding = 0 }) {
+  const pad = '.'.repeat(padding);
+  const body = rows.slice(HEAD_ROWS).map((row, i) => {
+    const maned = row.replace(/R/g, 'M'); // the mullet at the back becomes the mane
+    const beard = hasBeard && BEARD[i];
+    return beard ? overlay(maned, beard, padding + HEAD_MIDDLE - beard.length / 2) : maned;
   });
-  if (num != null) {
-    // Jersey number in the 3x5 font, never mirrored
-    const str = String(num);
-    const wd = str.length * 8 - 2;
-    const x0 = (w >> 1) - (wd >> 1);
-    g.fillStyle = p.N;
-    for (let i = 0; i < str.length; i++) {
-      const gl = FONT[str[i]];
-      for (let b = 0; b < 15; b++) {
-        if (gl[b] === '1') {
-          g.fillRect(x0 + i * 8 + (b % 3) * 2, 15 + ((b / 3) | 0), 2, 1);
+  return [...head.map((row) => pad + row + pad), ...body];
+}
+
+const HUMAN_LOOK = {
+  front: FRONT,
+  back: BACK,
+  goalieFront: G_FRONT,
+  goalieBack: G_BACK,
+  butterflyFront: G_BUTTER_F,
+  butterflyBack: G_BUTTER_B,
+};
+const goalieFrontHead = { hasBeard: true, padding: GOALIE_PADDING };
+const goalieBackHead = { padding: GOALIE_PADDING };
+const GNU_LOOK = {
+  front: giveGnuHead(FRONT, GNU_HEAD_F, { hasBeard: true }),
+  back: giveGnuHead(BACK, GNU_HEAD_B, {}),
+  goalieFront: giveGnuHead(G_FRONT, GNU_HEAD_F, goalieFrontHead),
+  goalieBack: giveGnuHead(G_BACK, GNU_HEAD_B, goalieBackHead),
+  butterflyFront: giveGnuHead(G_BUTTER_F, GNU_HEAD_F, goalieFrontHead),
+  butterflyBack: giveGnuHead(G_BUTTER_B, GNU_HEAD_B, goalieBackHead),
+};
+
+let gnus = true;
+
+export const areGnus = () => gnus;
+
+export function setGnus(on) {
+  gnus = on;
+  clearSprites();
+}
+
+const look = () => (gnus ? GNU_LOOK : HUMAN_LOOK);
+
+// ---- Helmets ----
+
+const HUMAN_HELMET_ROWS = { front: 6, back: 8 };
+
+// The top of the hair becomes the helmet; the mullet still shows below it at the back. A stripe on
+// the shell keeps it from looking like hair.
+function putHumanHelmet(rows, facing, padding) {
+  const middle = HEAD_MIDDLE - 1 + padding;
+  return rows.map((row, i) => {
+    if (i >= HUMAN_HELMET_ROWS[facing]) {
+      return row;
+    }
+    let helmet = row.replace(/R/g, 'Q').replace(/r/g, 'q');
+    if (i >= 1 && i <= 3) {
+      for (const column of [middle, middle + 1]) {
+        if ('Qq'.includes(helmet[column])) {
+          helmet = overlay(helmet, 'Y', column);
         }
       }
     }
-  }
-  spriteCache.set(id, c);
-  return c;
+    return helmet;
+  });
 }
+
+// The helmet covers the top of the head; the horns come out through it
+function putGnuHelmet(rows, padding) {
+  const left = 7 + padding;
+  const right = 17 + padding;
+  return rows.map((row, i) => {
+    if (i < 2 || i > 5) {
+      return row;
+    }
+    const shell = row.slice(left, right).replace(/[UuM]/g, 'Q');
+    const helmet = overlay(row, shell, left);
+    return i <= 4 ? overlay(helmet, 'YY', HEAD_MIDDLE - 1 + padding) : helmet;
+  });
+}
+
+const putHelmet = (rows, facing, padding = 0) =>
+  gnus ? putGnuHelmet(rows, padding) : putHumanHelmet(rows, facing, padding);
+
+// The upper body leans one pixel into a turn
+function leanRows(rows, lean) {
+  if (lean === 0) {
+    return rows;
+  }
+  return rows.map((row) => (lean > 0 ? '.' + row.slice(0, -1) : row.slice(1) + '.'));
+}
+
+// ---- Painting ----
+
+const JERSEY_NUMBER_ROW = 15;
+
+const spriteCache = new Map();
+
+export function clearSprites() {
+  spriteCache.clear();
+}
+
+function cached(key, paint) {
+  if (!spriteCache.has(key)) {
+    spriteCache.set(key, paint());
+  }
+  return spriteCache.get(key);
+}
+
+function paintSprite(rows, palette, { isFlipped = false, number = null } = {}) {
+  const sprite = document.createElement('canvas');
+  sprite.width = Math.max(...rows.map((row) => row.length));
+  sprite.height = rows.length;
+  const target = sprite.getContext('2d');
+  rows.forEach((row, y) => {
+    [...row].forEach((letter, x) => {
+      if (letter !== '.') {
+        target.fillStyle = palette[letter];
+        target.fillRect(isFlipped ? sprite.width - 1 - x : x, y, 1, 1);
+      }
+    });
+  });
+  if (number !== null) {
+    // Drawn on top, so that a flipped sprite does not have a mirrored number
+    const text = String(number);
+    const left = Math.floor(sprite.width / 2) - Math.floor(textWidth(text, 2) / 2);
+    drawText(text, left, JERSEY_NUMBER_ROW, palette.N, { target, stretch: 2 });
+  }
+  return sprite;
+}
+
+// facing: 'front' or 'back'. legs: a key of LEGS. lean: -1, 0 or 1.
+export function skaterSprite({ team, slot, facing, legs, lean, hasHelmet, isFlipped }) {
+  const key = ['skater', team, slot, facing, legs, lean, hasHelmet, isFlipped].join();
+  return cached(key, () => {
+    const body = hasHelmet ? putHelmet(look()[facing], facing) : look()[facing];
+    const rows = [...leanRows(body, lean), ...LEGS[legs]];
+    const number = facing === 'back' ? jerseyNumber(slot) : null;
+    return paintSprite(rows, paletteFor(team, slot), { isFlipped, number });
+  });
+}
+
+// The goalie of the top net faces the viewer, the other one is seen from behind
+const goalieTeam = (net) => 1 - net;
+export const goaliePalette = (net) =>
+  paletteFor(goalieTeam(net), net === 0 ? TOP_GOALIE : BOTTOM_GOALIE);
+
+export function goalieSprite(net, isButterfly) {
+  return cached(['goalie', net, isButterfly].join(), () => {
+    const facing = net === 0 ? 'front' : 'back';
+    const { goalieFront, goalieBack, butterflyFront, butterflyBack } = look();
+    const standing = net === 0 ? goalieFront : goalieBack;
+    const kneeling = net === 0 ? butterflyFront : butterflyBack;
+    const rows = putHelmet(isButterfly ? kneeling : standing, facing, GOALIE_PADDING);
+    return paintSprite(rows, goaliePalette(net));
+  });
+}
+
+// The player on a card of the team select screen
+export const previewSprite = (side) =>
+  skaterSprite({
+    team: side,
+    slot: side === 0 ? 0 : 3,
+    facing: 'front',
+    legs: 'GLIDE',
+    lean: 0,
+    hasHelmet: true,
+    isFlipped: false,
+  });

@@ -1,162 +1,178 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// The growls: what the players shout.
+// The growls: what the players shout. Low, rough, bit-crushed voices: a sawtooth and its
+// sub-octave through moving vowel formants, a fast wobble for the gravel, then quantised and
+// low-passed like an old sample.
 import { game } from '../state.js';
-import { ac, fnoise, soundOn } from './context.js';
+import {
+  ac,
+  canPlay,
+  heldEnvelope,
+  makeDistortion,
+  makeFilter,
+  makeGain,
+  makeOscillator,
+  playBetween,
+  playNoise,
+} from './context.js';
 
-// Low, rough, bit-crushed male "örinä": sawtooth + sub-octave through moving vowel formants,
-// a fast LFO for the gravel, then quantised and low-passed like an old sample.
-let lofiIn = null;
-
-let lastGrowl = 0;
-
-function lofi() {
-  if (lofiIn) {
-    return lofiIn;
-  }
-  const ws = ac.createWaveShaper();
-  const n = 2048;
-  const c = new Float32Array(n);
-  const steps = 7;
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1;
-    c[i] = Math.round(Math.tanh(x * 3.5) * steps) / steps;
-  }
-  ws.curve = c;
-  const lp = ac.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = 2000;
-  const hp = ac.createBiquadFilter();
-  hp.type = 'highpass';
-  hp.frequency.value = 110;
-  const out = ac.createGain();
-  out.gain.value = 0.4;
-  ws.connect(lp).connect(hp).connect(out).connect(ac.destination);
-  return (lofiIn = ws);
-}
-
+// pitch: start, top and end. formants: the two vowel frequencies at the start, middle and end.
+// rough: how fast the gravel wobbles.
 const GROWLS = {
+  // goal: "UUAARGH"
   roar: {
-    dur: 1.1,
-    f: [88, 118, 72],
-    v: [
+    duration: 1.1,
+    pitch: [88, 118, 72],
+    formants: [
       [380, 800],
       [760, 1150],
       [520, 1000],
     ],
-    vol: 0.55,
+    volume: 0.55,
     rough: 38,
-  }, // goal: "UUAARGH"
+  },
+  // call: "HEY!"
   bark: {
-    dur: 0.3,
-    f: [125, 135, 95],
-    v: [
+    duration: 0.3,
+    pitch: [125, 135, 95],
+    formants: [
       [520, 1700],
       [720, 1250],
       [650, 1100],
     ],
-    vol: 0.5,
+    volume: 0.5,
     rough: 30,
-  }, // call: "HEY!"
+  },
+  // hit: "HNGH"
   grunt: {
-    dur: 0.32,
-    f: [92, 84, 60],
-    v: [
+    duration: 0.32,
+    pitch: [92, 84, 60],
+    formants: [
       [420, 900],
       [450, 850],
       [380, 800],
     ],
-    vol: 0.5,
+    volume: 0.5,
     rough: 42,
-  }, // hit: "HNGH"
+  },
+  // taking a hit: "UGH"
   ugh: {
-    dur: 0.42,
-    f: [112, 96, 66],
-    v: [
+    duration: 0.42,
+    pitch: [112, 96, 66],
+    formants: [
       [560, 950],
       [480, 880],
       [400, 760],
     ],
-    vol: 0.5,
+    volume: 0.5,
     rough: 35,
-  }, // taking a hit: "UGH"
+  },
+  // save or post: "HAAH"
   hah: {
-    dur: 0.5,
-    f: [100, 128, 90],
-    v: [
+    duration: 0.5,
+    pitch: [100, 128, 90],
+    formants: [
       [650, 1100],
       [760, 1250],
       [600, 1050],
     ],
-    vol: 0.45,
+    volume: 0.45,
     rough: 30,
-  }, // save / post: "HAAH"
+  },
 };
 
-export function growl(kind, vol) {
-  if (!ac || !soundOn || game.mode === 'attract') {
-    return;
+const MIN_GAP_MS = 180; // growls closer together than this would only be mud
+const GRAVEL_DEPTH = 14; // how many hertz the gravel moves the pitch
+
+let lastGrowlAt = 0;
+let oldSampler = null;
+
+// The shared last step: crushes the voice to a few levels and cuts the highs and the lows
+function oldSamplerInput() {
+  if (oldSampler) {
+    return oldSampler;
   }
-  const now0 = performance.now();
-  if (now0 - lastGrowl < 180) {
-    return;
-  }
-  lastGrowl = now0;
-  const G = GROWLS[kind] || GROWLS.grunt;
-  const t = ac.currentTime;
-  const d = G.dur * (0.85 + Math.random() * 0.3);
-  const pf = 0.85 + Math.random() * 0.3;
-  const src = ac.createGain();
-  const o = ac.createOscillator();
-  const sub = ac.createOscillator();
-  const subG = ac.createGain();
-  o.type = 'sawtooth';
-  sub.type = 'square';
-  subG.gain.value = 0.35;
-  for (const [osc, mul] of [
-    [o, 1],
-    [sub, 0.5],
-  ]) {
-    osc.frequency.setValueAtTime(G.f[0] * pf * mul, t);
-    osc.frequency.linearRampToValueAtTime(G.f[1] * pf * mul, t + d * 0.3);
-    osc.frequency.exponentialRampToValueAtTime(G.f[2] * pf * mul, t + d);
-  }
-  const lfo = ac.createOscillator();
-  const lfoG = ac.createGain();
-  lfo.frequency.value = G.rough;
-  lfoG.gain.value = 14;
-  lfo.connect(lfoG);
-  lfoG.connect(o.frequency);
-  lfoG.connect(sub.frequency);
-  o.connect(src);
-  sub.connect(subG).connect(src);
-  const env = ac.createGain();
-  const peak = G.vol * (vol || 1);
-  env.gain.setValueAtTime(0.0001, t);
-  env.gain.exponentialRampToValueAtTime(peak, t + 0.035);
-  env.gain.setValueAtTime(peak, t + d * 0.7);
-  env.gain.exponentialRampToValueAtTime(0.0001, t + d);
-  for (let k = 0; k < 2; k++) {
-    const f = ac.createBiquadFilter();
-    f.type = 'bandpass';
-    f.Q.value = k ? 9 : 6;
-    f.frequency.setValueAtTime(G.v[0][k], t);
-    f.frequency.linearRampToValueAtTime(G.v[1][k], t + d * 0.35);
-    f.frequency.linearRampToValueAtTime(G.v[2][k], t + d);
-    src.connect(f).connect(env);
-  }
-  env.connect(lofi());
-  fnoise('bandpass', 900, 600, 1.2, d * 0.8, 0.05 * (vol || 1)); // breath / rasp
-  for (const osc of [o, sub, lfo]) {
-    osc.start(t);
-    osc.stop(t + d + 0.05);
+  const samples = 2048;
+  const levels = 7;
+  oldSampler = makeDistortion(samples, (i) => {
+    const x = (i / (samples - 1)) * 2 - 1;
+    return Math.round(Math.tanh(x * 3.5) * levels) / levels;
+  });
+  oldSampler
+    .connect(makeFilter('lowpass', 2000))
+    .connect(makeFilter('highpass', 110))
+    .connect(makeGain(0.4))
+    .connect(ac.destination);
+  return oldSampler;
+}
+
+function glidePitch(oscillator, pitch, start, duration) {
+  oscillator.frequency.setValueAtTime(pitch[0], start);
+  oscillator.frequency.linearRampToValueAtTime(pitch[1], start + duration * 0.3);
+  oscillator.frequency.exponentialRampToValueAtTime(pitch[2], start + duration);
+}
+
+// Two band-pass filters that move like a mouth changing its vowel
+function connectFormants(voice, output, formants, start, duration) {
+  for (const [index, q] of [6, 9].entries()) {
+    const filter = makeFilter('bandpass', undefined, q);
+    filter.frequency.setValueAtTime(formants[0][index], start);
+    filter.frequency.linearRampToValueAtTime(formants[1][index], start + duration * 0.35);
+    filter.frequency.linearRampToValueAtTime(formants[2][index], start + duration);
+    voice.connect(filter).connect(output);
   }
 }
 
-// Former speech shouts are now growls
-export function shout(_, urgent) {
-  growl(urgent ? 'bark' : 'roar');
-}
+export function growl(kind, volume = 1) {
+  if (!canPlay() || game.mode === 'attract') {
+    return;
+  }
+  const now = performance.now();
+  if (now - lastGrowlAt < MIN_GAP_MS) {
+    return;
+  }
+  lastGrowlAt = now;
 
-export function grunt(vol) {
-  growl('grunt', vol);
+  const { duration: length, pitch, formants, volume: loudness, rough } = GROWLS[kind];
+  const start = ac.currentTime;
+  const duration = length * (0.85 + Math.random() * 0.3);
+  const pitchChange = 0.85 + Math.random() * 0.3;
+  const voicePitch = (octave) => pitch.map((frequency) => frequency * pitchChange * octave);
+
+  const throat = makeOscillator('sawtooth');
+  const chest = makeOscillator('square');
+  glidePitch(throat, voicePitch(1), start, duration);
+  glidePitch(chest, voicePitch(0.5), start, duration);
+
+  const gravel = makeOscillator('sine', rough);
+  const gravelDepth = makeGain(GRAVEL_DEPTH);
+  gravel.connect(gravelDepth);
+  gravelDepth.connect(throat.frequency);
+  gravelDepth.connect(chest.frequency);
+
+  const voice = makeGain();
+  throat.connect(voice);
+  chest.connect(makeGain(0.35)).connect(voice);
+
+  const output = makeGain();
+  heldEnvelope(output, start, {
+    peak: loudness * volume,
+    attack: 0.035,
+    holdUntil: duration * 0.7,
+    end: duration,
+  });
+  connectFormants(voice, output, formants, start, duration);
+  output.connect(oldSamplerInput());
+
+  // breath and rasp
+  playNoise({
+    filter: 'bandpass',
+    from: 900,
+    to: 600,
+    q: 1.2,
+    duration: duration * 0.8,
+    volume: 0.05 * volume,
+  });
+  for (const source of [throat, chest, gravel]) {
+    playBetween(source, start, start + duration + 0.05);
+  }
 }
