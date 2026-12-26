@@ -2,6 +2,7 @@
 // The multiplayer screen: finding, joining and hosting games. Game servers announce themselves to
 // the list (master/ in the source), and games hosted in a player's browser are there too. The
 // server this page came from is shown as well when a GnuHL server served the page.
+import * as Room from '../../room.js';
 import * as Sim from '../../sim.js';
 import { unlockAudio } from '../audio/context.js';
 import { $, escapeHtml } from '../dom.js';
@@ -10,7 +11,7 @@ import { joinHosted } from '../net/join-hosted.js';
 import { ownServer, startOnline } from '../net/online.js';
 import { SERVER_LIST } from '../net/peer.js';
 import { show } from './screens.js';
-import { chosenName, cleanRoomCode } from './title.js';
+import { chosenName } from './title.js';
 
 const LIST_TIMEOUT_MS = 6000;
 const STATUS_TIMEOUT_MS = 4000;
@@ -196,7 +197,7 @@ function joinPicked() {
   if (row.isHosted) {
     joinHosted(row, name, password);
   } else {
-    const room = cleanRoomCode($('mp-room').value) || 'PUBLIC';
+    const room = Room.cleanCode($('mp-room').value) || 'PUBLIC';
     startOnline({ name, room, server: row.isHere ? null : row.url, password });
   }
 }

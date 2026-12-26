@@ -59,8 +59,8 @@ try {
   if (fs.existsSync(BANS_PATH)) {
     bans = JSON.parse(fs.readFileSync(BANS_PATH, 'utf8'));
   }
-} catch {
-  bans = [];
+} catch (e) {
+  console.error('Starting without bans, could not read', BANS_PATH + ':', e.message);
 }
 const saveBans = () => {
   try {
@@ -86,8 +86,12 @@ let nextId = 1;
 function status() {
   let players = 0;
   let spectators = 0;
-  for (const c of clients) {
-    c.slot >= 0 ? players++ : spectators++;
+  for (const { slot } of clients) {
+    if (slot >= 0) {
+      players++;
+    } else {
+      spectators++;
+    }
   }
   return {
     name: config.name,
@@ -180,11 +184,7 @@ wss.on('connection', (ws, req) => {
   if ([...clients].filter((c) => c.ip === ip).length >= config.maxConnectionsPerIp) {
     return reject(ws, 'too-many', 'Too many connections from your address.');
   }
-  const code =
-    (url.searchParams.get('room') || 'PUBLIC')
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 8) || 'PUBLIC';
+  const code = Room.cleanCode(url.searchParams.get('room')) || 'PUBLIC';
   if (!rooms.has(code) && rooms.size >= config.maxRooms) {
     return reject(ws, 'full', 'The server is full: no new rooms can be created right now.');
   }
@@ -197,8 +197,7 @@ wss.on('connection', (ws, req) => {
     slot: -1,
     name: Room.cleanName(url.searchParams.get('name'), id, config.bannedWords),
     room,
-    msgs: 0,
-    window: Date.now(),
+    isFlooding: Room.createFloodGuard(config.messagesPerSecond),
     send: (text) => ws.send(text),
     isOpen: () => ws.readyState === 1,
   };
@@ -207,40 +206,18 @@ wss.on('connection', (ws, req) => {
     return reject(ws, 'room-full', 'This room is full.');
   }
   clients.add(client);
-  ws.send(
-    JSON.stringify({
-      t: 'welcome',
-      slot,
-      room: code,
-      server: config.name,
-      motd: config.motd,
-      rules,
-      protocol: Sim.PROTOCOL,
-    }),
-  );
+  const { name: serverName, motd } = config;
+  ws.send(Room.welcomeMessage(room, client, { server: serverName, motd, rules }));
   console.log(`#${id} ${client.name} (${ip}) joined room ${code} in slot ${slot}`);
 
   ws.on('message', (buf) => {
-    // Rate limit: a normal client sends ~60 inputs per second
-    const now = Date.now();
-    if (now - client.window >= 1000) {
-      client.window = now;
-      client.msgs = 0;
-    }
-    if (++client.msgs > config.messagesPerSecond) {
+    if (client.isFlooding(Date.now())) {
       kick(client, 'Too many messages.');
       return;
     }
-    let m;
-    try {
-      m = JSON.parse(buf);
-    } catch {
-      return;
-    }
-    if (m.t === 'in') {
-      Room.input(room, client, m.i);
-    } else if (m.t === 'ping' && Number.isFinite(m.ts)) {
-      ws.send(JSON.stringify({ t: 'pong', ts: m.ts }));
+    const message = Room.parseMessage(buf);
+    if (message) {
+      Room.receive(room, client, message);
     }
   });
   ws.on('close', () => {
@@ -258,12 +235,14 @@ wss.on('connection', (ws, req) => {
 function kick(client, reason) {
   try {
     client.ws.send(JSON.stringify({ t: 'kicked', text: reason || 'Kicked by the server admin.' }));
-  } catch {}
+  } catch {
+    // The connection is already gone
+  }
   client.ws.close(4001, 'kicked');
 }
 
 // ---------- Game loop for all rooms: simulation at 60 Hz, snapshots to browsers at 30 Hz ----------
-const DT = 1 / 60;
+const EMPTY_ROOM_MS = 60000; // a room closes after being empty this long
 setInterval(() => {
   const now = Date.now();
   for (const r of rooms.values()) {
@@ -271,16 +250,16 @@ setInterval(() => {
       if (!r.emptySince) {
         r.emptySince = now;
       }
-      if (now - r.emptySince > 60000) {
+      if (now - r.emptySince > EMPTY_ROOM_MS) {
         rooms.delete(r.code);
         console.log('Room closed', r.code);
       }
       continue;
     }
     r.emptySince = 0;
-    Room.step(r, DT);
+    Room.step(r, Sim.STEP_SECONDS);
   }
-}, 1000 * DT);
+}, 1000 * Sim.STEP_SECONDS);
 
 // ---------- Admin console (type commands in the terminal running the server) ----------
 const findClient = (q) =>
@@ -373,7 +352,9 @@ function shutdown() {
     try {
       c.ws.send(msg);
       c.ws.close(1001, 'shutdown');
-    } catch {}
+    } catch {
+      // The connection is already gone
+    }
   }
   server.close();
   setTimeout(() => process.exit(0), 300);

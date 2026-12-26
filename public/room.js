@@ -8,29 +8,40 @@
 // (0..3 = player, -1 = spectator). Messages are the same JSON over a WebSocket or a WebRTC channel.
 import * as Sim from './sim.js';
 
-const SLOT_ORDER = [0, 2, 1, 3]; // fill the teams evenly: home, away, home, away
+export const SLOT_ORDER = [0, 2, 1, 3]; // fill the teams evenly: home, away, home, away
+const SPECTATOR = -1;
+
+// The buttons whose short taps must not get lost between two steps
 const BUTTONS = ['shoot', 'pass', 'deke'];
 
-const COUNTDOWN = 2.4; // 3-2-1 at every faceoff, 0.8 s a beat, then PUCK OFF
-const BREAK = 10; // after a game: the celebration (6.5 s), then this break with the stats before the next game
-const OVER_TIME = 6.5 + BREAK;
-function create(code) {
+const COUNTDOWN_SECONDS = 2.4; // 3-2-1 at every faceoff, 0.8 s a beat, then PUCK OFF
+const CELEBRATION_SECONDS = 6.5; // after a game, before the stats
+const BREAK_SECONDS = 10; // the stats before the next game
+const STEPS_PER_SNAPSHOT = 2;
+
+const isPlayer = (client) => client.slot >= 0;
+
+export function create(code) {
   const state = Sim.createState();
-  state.countdown = COUNTDOWN;
-  state.phaseT = COUNTDOWN;
-  state.overTime = OVER_TIME;
+  state.countdown = COUNTDOWN_SECONDS;
+  state.phaseT = COUNTDOWN_SECONDS;
+  state.overTime = CELEBRATION_SECONDS + BREAK_SECONDS;
   return {
     code,
     state,
     clients: new Set(),
-    inputs: [null, null, null, null],
-    press: [{}, {}, {}, {}],
+    inputs: [null, null, null, null], // the latest input of each slot
+    press: [{}, {}, {}, {}], // the buttons tapped since the last step, by slot
     tick: 0,
     emptySince: 0,
   };
 }
 
-// A name for a player who did not pick one: an animal and a number, at most 12 characters
+// ---- Names and codes ----
+
+const MAX_NAME_LENGTH = 12;
+const MAX_CODE_LENGTH = 8;
+
 const ANIMALS = [
   'Gnu',
   'Tux',
@@ -57,129 +68,181 @@ const ANIMALS = [
   'Wolverine',
   'Ermine',
 ];
-function animalName(n) {
-  if (n === undefined) {
-    n = Math.floor(Math.random() * 1e6);
-  }
-  const a = ANIMALS[n % ANIMALS.length];
-  const num = String(10 + (Math.floor(n / ANIMALS.length) % 90));
-  return (a + ' ' + num).length <= 12 ? a + ' ' + num : a + num;
+
+// A name for a player who did not pick one: an animal and a number. The same id gives the same name.
+export function animalName(id = Math.floor(Math.random() * 1e6)) {
+  const animal = ANIMALS[id % ANIMALS.length];
+  const number = 10 + (Math.floor(id / ANIMALS.length) % 90);
+  const name = `${animal} ${number}`;
+  return name.length <= MAX_NAME_LENGTH ? name : animal + number;
 }
 
-// Letters, digits, Finnish letters, dash and space, at most 12; a guest name when empty or banned
-function cleanName(raw, id, bannedWords) {
-  let name = String(raw || '')
+// Letters, digits, Finnish letters, dash and space; an animal name when empty or banned
+export function cleanName(raw, id, bannedWords = []) {
+  const name = String(raw || '')
     .replace(/[^A-Za-z0-9ÄÖäö\- ]/g, '')
     .trim()
-    .slice(0, 12);
-  const low = name.toLowerCase();
-  if (!name || (bannedWords || []).some((w) => w && low.includes(String(w).toLowerCase()))) {
-    name = animalName(id);
-  }
-  return name;
+    .slice(0, MAX_NAME_LENGTH);
+  const lowerCase = name.toLowerCase();
+  const isBanned = bannedWords.some(
+    (word) => word && lowerCase.includes(String(word).toLowerCase()),
+  );
+  return name && !isBanned ? name : animalName(id);
+}
+
+// The code of a room as the players type it
+export const cleanCode = (raw) =>
+  String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, MAX_CODE_LENGTH);
+
+// ---- Joining and leaving ----
+
+function giveSlot(room, client, slot) {
+  client.slot = slot;
+  Object.assign(room.state.players[slot], { bot: false, name: client.name });
 }
 
 // The first free player slot, else a spectator. Returns the slot, or null when the room is full.
-function join(r, client, maxSpectators) {
-  const taken = new Set([...r.clients].map((c) => c.slot));
-  let slot = SLOT_ORDER.find((s) => !taken.has(s));
-  if (slot === undefined) {
-    if ([...r.clients].filter((c) => c.slot < 0).length >= maxSpectators) {
-      return null;
-    }
-    slot = -1;
+export function join(room, client, maxSpectators) {
+  const clients = [...room.clients];
+  const freeSlot = SLOT_ORDER.find((slot) => !clients.some((other) => other.slot === slot));
+  if (freeSlot !== undefined) {
+    giveSlot(room, client, freeSlot);
+  } else if (clients.filter((other) => !isPlayer(other)).length < maxSpectators) {
+    client.slot = SPECTATOR;
+  } else {
+    return null;
   }
-  client.slot = slot;
-  r.clients.add(client);
-  if (slot >= 0) {
-    const p = r.state.players[slot];
-    p.bot = false;
-    p.name = client.name;
-  }
-  return slot;
+  room.clients.add(client);
+  return client.slot;
 }
 
 // A client leaves. The spectator who has waited longest takes a freed player slot (the set keeps
 // the join order); with nobody waiting, a bot plays it. Returns the spectator who moved, if any.
-function leave(r, client) {
-  r.clients.delete(client);
-  if (client.slot < 0) {
+export function leave(room, client) {
+  room.clients.delete(client);
+  if (!isPlayer(client)) {
     return null;
   }
-  const slot = client.slot;
-  const p = r.state.players[slot];
-  r.inputs[slot] = null;
-  r.press[slot] = {};
-  const next = [...r.clients].find((c) => c.slot < 0 && c.isOpen());
+  const { slot } = client;
+  room.inputs[slot] = null;
+  room.press[slot] = {};
+  const next = [...room.clients].find((other) => !isPlayer(other) && other.isOpen());
   if (!next) {
-    p.bot = true;
-    p.name = '';
+    Object.assign(room.state.players[slot], { bot: true, name: '' });
     return null;
   }
-  next.slot = slot;
-  p.bot = false;
-  p.name = next.name;
+  giveSlot(room, next, slot);
   next.send(JSON.stringify({ t: 'slot', slot }));
   return next;
 }
 
+// ---- Messages ----
+
+// The message as an object, or null when it is not one
+export function parseMessage(text) {
+  try {
+    const message = JSON.parse(text);
+    return message && typeof message === 'object' ? message : null;
+  } catch {
+    return null;
+  }
+}
+
+// What a client needs to know when it gets in
+export const welcomeMessage = (room, client, { server, motd = '', rules = {} }) =>
+  JSON.stringify({
+    t: 'welcome',
+    slot: client.slot,
+    room: room.code,
+    server,
+    motd,
+    rules,
+    protocol: Sim.PROTOCOL,
+  });
+
+const clampNumber = (value, limit) => Math.max(-limit, Math.min(limit, Number(value) || 0));
+
 // A player's input, clamped to sane values. Taps are remembered until the next step.
-function input(r, client, i) {
-  if (client.slot < 0 || !i || typeof i !== 'object') {
+export function input(room, client, raw) {
+  if (!isPlayer(client) || !raw || typeof raw !== 'object') {
     return;
   }
-  r.inputs[client.slot] = {
-    mx: Math.max(-1, Math.min(1, +i.mx || 0)),
-    mz: Math.max(-1, Math.min(1, +i.mz || 0)),
-    ax: Math.max(-200, Math.min(200, +i.ax || 0)),
-    az: Math.max(-400, Math.min(400, +i.az || 0)),
-    shoot: !!i.shoot,
-    pass: !!i.pass,
-    deke: !!i.deke,
-    deflect: !!i.deflect,
+  room.inputs[client.slot] = {
+    mx: clampNumber(raw.mx, 1),
+    mz: clampNumber(raw.mz, 1),
+    ax: clampNumber(raw.ax, 200),
+    az: clampNumber(raw.az, 400),
+    shoot: !!raw.shoot,
+    pass: !!raw.pass,
+    deke: !!raw.deke,
+    deflect: !!raw.deflect,
   };
-  for (const b of BUTTONS) {
-    if (i[b]) {
-      r.press[client.slot][b] = true;
+  for (const button of BUTTONS) {
+    if (raw[button]) {
+      room.press[client.slot][button] = true;
     }
   }
 }
 
-// One 60 Hz step. Every other step a snapshot (with the events since the last one) goes to every
-// client; those events are returned, so a host can show them too.
-function step(r, dt) {
-  const s = r.state;
-  const inputs = s.players.map((p) => {
-    if (p.bot) {
-      return Sim.botInput(s, p.i);
+// Handles a message of a client who is in the room
+export function receive(room, client, message) {
+  if (message.t === 'in') {
+    input(room, client, message.i);
+  } else if (message.t === 'ping' && Number.isFinite(message.ts)) {
+    client.send(JSON.stringify({ t: 'pong', ts: message.ts }));
+  }
+}
+
+// Counts the messages of one client. The returned function is called for each message with the
+// time in milliseconds, and says whether there are too many of them.
+export function createFloodGuard(maxPerSecond) {
+  let secondStartedAt = -Infinity;
+  let count = 0;
+  return (now) => {
+    if (now - secondStartedAt >= 1000) {
+      secondStartedAt = now;
+      count = 0;
     }
-    const base = Object.assign({}, r.inputs[p.i] || Sim.EMPTY);
-    for (const b of BUTTONS) {
-      if (r.press[p.i][b]) {
-        base[b] = true;
-      }
-    }
-    r.press[p.i] = {};
-    return base;
-  });
-  Sim.step(s, inputs, dt);
-  r.tick++;
-  if (r.tick % 2) {
+    count++;
+    return count > maxPerSecond;
+  };
+}
+
+// ---- Running the game ----
+
+function takeInput(room, player) {
+  if (player.bot) {
+    return Sim.botInput(room.state, player.i);
+  }
+  const taken = { ...(room.inputs[player.i] || Sim.EMPTY), ...room.press[player.i] };
+  room.press[player.i] = {};
+  return taken;
+}
+
+// One step of the game. Every other step a snapshot (with the events since the last one) goes to
+// every client; those events are returned, so a host can show them too.
+export function step(room, dt) {
+  const { state } = room;
+  const inputs = state.players.map((player) => takeInput(room, player));
+  Sim.step(state, inputs, dt);
+  room.tick++;
+  if (room.tick % STEPS_PER_SNAPSHOT) {
     return [];
   }
-  const events = s.events;
-  const msg = JSON.stringify({
+  const { events } = state;
+  state.events = [];
+  const message = JSON.stringify({
     t: 's',
-    s: Sim.snapshot(s),
+    s: Sim.snapshot(state),
     e: events.length ? events : undefined,
   });
-  s.events = [];
-  for (const c of r.clients) {
-    if (c.isOpen()) {
-      c.send(msg);
+  for (const client of room.clients) {
+    if (client.isOpen()) {
+      client.send(message);
     }
   }
   return events;
 }
-
-export { create, cleanName, animalName, join, leave, input, step, SLOT_ORDER };

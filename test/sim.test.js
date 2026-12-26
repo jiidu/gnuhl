@@ -141,6 +141,33 @@ test('rooms fill home, away, home, away; spectators move up; snapshots go to eve
   }
 });
 
+test('a room answers pings, and odd messages do no harm', () => {
+  assert.strictEqual(Room.parseMessage('null'), null);
+  assert.strictEqual(Room.parseMessage('7'), null);
+  assert.strictEqual(Room.parseMessage('{oops'), null);
+  assert.deepStrictEqual(Room.parseMessage('{"t":"in"}'), { t: 'in' });
+  const room = Room.create('MSG');
+  const sent = [];
+  const client = { name: 'P', send: (text) => sent.push(JSON.parse(text)), isOpen: () => true };
+  Room.join(room, client, 0);
+  Room.receive(room, client, { t: 'in', i: null });
+  Room.receive(room, client, { t: 'ping', ts: 'now' });
+  Room.receive(room, client, { t: 'ping', ts: 42 });
+  assert.deepStrictEqual(sent, [{ t: 'pong', ts: 42 }]);
+  assert.strictEqual(room.inputs[0], null);
+});
+
+test('the flood guard allows a number of messages a second, then a fresh start', () => {
+  const isFlooding = Room.createFloodGuard(3);
+  assert.deepStrictEqual([0, 1, 2, 3].map(isFlooding), [false, false, false, true]);
+  assert.strictEqual(isFlooding(1000), false);
+});
+
+test('room codes are cleaned to capital letters and digits', () => {
+  assert.strictEqual(Room.cleanCode(' my-room 12345 '), 'MYROOM12');
+  assert.strictEqual(Room.cleanCode(null), '');
+});
+
 test('online rooms hold every faceoff for the 3-2-1 and tell the clients how long is left', () => {
   const r = Room.create('COUNT');
   const c = {

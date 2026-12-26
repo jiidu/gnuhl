@@ -11,7 +11,7 @@ import { leaveGame, setUpGame, useDefaultRules } from '../modes.js';
 import { advanceSimulation, dropUnplayedTime } from '../simulation.js';
 import { game } from '../state.js';
 import { closeNet } from './online.js';
-import { openPeer, openSignaling, parseMessage, sendJson } from './peer.js';
+import { openPeer, openSignaling, sendJson } from './peer.js';
 
 const MAX_SPECTATORS = 8;
 const JOIN_TIMEOUT_MS = 20000;
@@ -59,7 +59,7 @@ export function startHost(playerName, gameName, password) {
     leaveGame(LIST_UNREACHABLE);
     return;
   }
-  host.signaling.onmessage = (e) => handleSignalingMessage(parseMessage(e.data));
+  host.signaling.onmessage = (e) => handleSignalingMessage(Room.parseMessage(e.data));
   host.signaling.onclose = handleSignalingLost;
 }
 
@@ -97,6 +97,7 @@ function handleSignalingLost() {
 // The game is on the list: start playing at once, bots fill the other places until players join
 function startPlaying(code) {
   host.code = code;
+  host.room.code = code;
   host.nextInfoAt = 0;
   setUpGame({ mode: 'host', mySlot: host.me.slot, state: host.room.state });
   dropUnplayedTime();
@@ -136,7 +137,8 @@ function addPeer(id) {
   }
   const setup = openPeer((data) => sendJson(host.signaling, { t: 'signal', peer: id, data }));
   const channel = setup.connection.createDataChannel('game');
-  const peer = { id, setup, channel, client: null, messages: 0, secondStartedAt: 0 };
+  const isFlooding = Room.createFloodGuard(MAX_MESSAGES_PER_SECOND);
+  const peer = { id, setup, channel, client: null, isFlooding };
   host.peers.set(id, peer);
   setup.connection.onconnectionstatechange = () => {
     if (['failed', 'closed'].includes(setup.connection.connectionState)) {
@@ -153,24 +155,14 @@ function addPeer(id) {
   }, JOIN_TIMEOUT_MS);
 }
 
-function isFlooding(peer) {
-  const now = performance.now();
-  if (now - peer.secondStartedAt >= 1000) {
-    peer.secondStartedAt = now;
-    peer.messages = 0;
-  }
-  peer.messages++;
-  return peer.messages > MAX_MESSAGES_PER_SECOND;
-}
-
 function handlePeerText(peer, text) {
   if (typeof text !== 'string' || text.length > MAX_MESSAGE_LENGTH || !host.room) {
     return;
   }
-  if (isFlooding(peer)) {
+  if (peer.isFlooding(performance.now())) {
     return;
   }
-  const message = parseMessage(text);
+  const message = Room.parseMessage(text);
   if (!message) {
     return;
   }
@@ -179,10 +171,8 @@ function handlePeerText(peer, text) {
     if (message.t === 'hello') {
       welcomePeer(peer, message);
     }
-  } else if (message.t === 'in') {
-    Room.input(host.room, peer.client, message.i);
-  } else if (message.t === 'ping' && Number.isFinite(message.ts)) {
-    sendJson(peer.channel, { t: 'pong', ts: message.ts });
+  } else {
+    Room.receive(host.room, peer.client, message);
   }
 }
 
@@ -218,15 +208,7 @@ function welcomePeer(peer, hello) {
   }
   peer.client = client;
   host.nextInfoAt = 0;
-  sendJson(peer.channel, {
-    t: 'welcome',
-    slot,
-    room: host.code,
-    server: host.name,
-    motd: '',
-    rules: {},
-    protocol: Sim.PROTOCOL,
-  });
+  client.send(Room.welcomeMessage(host.room, client, { server: host.name }));
   toast(client.name.toUpperCase() + (slot >= 0 ? ' JOINED' : ' IS WATCHING'));
 }
 

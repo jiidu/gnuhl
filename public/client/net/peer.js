@@ -12,15 +12,6 @@ const ICE_SERVERS = [
 
 export const openSignaling = (path) => new WebSocket(SIGNALING + path);
 
-// The message as an object, or null when it is not JSON
-export function parseMessage(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
 export function sendJson(channel, message) {
   // A WebSocket says OPEN as a number, a data channel as a word
   if (channel && (channel.readyState === WebSocket.OPEN || channel.readyState === 'open')) {

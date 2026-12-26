@@ -10,27 +10,12 @@ import { leaveGame, startTV } from '../modes.js';
 import { startOnline } from '../net/online.js';
 import { openDialog, resumeGame, show } from './screens.js';
 
-const MAX_ROOM_LENGTH = 8;
-
 // The player's name as the game accepts it; an empty one is replaced with an animal
 export function chosenName() {
-  const input = $('name');
-  const name = input.value
-    .trim()
-    .replace(/[^A-Za-z0-9ÄÖäö\- ]/g, '')
-    .slice(0, 12);
-  if (!name) {
-    input.value = Room.animalName();
-  }
-  return name || input.value;
+  const name = Room.cleanName($('name').value);
+  $('name').value = name;
+  return name;
 }
-
-export const cleanRoomCode = (text) =>
-  text
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, MAX_ROOM_LENGTH);
 
 // ---- Settings: on the title screen and in the pause menu ----
 
@@ -74,7 +59,7 @@ const randomRoomCode = () => Math.random().toString(36).slice(2, 6).toUpperCase(
 
 function joinTypedRoom() {
   unlockAudio();
-  const room = cleanRoomCode($('room').value) || randomRoomCode();
+  const room = Room.cleanCode($('room').value) || randomRoomCode();
   $('room').value = room;
   startOnline({ name: chosenName(), room, password: $('pw').value });
 }
@@ -87,7 +72,7 @@ export function openLinkedRoom() {
 
 export function initTitle() {
   $('name').value = Room.animalName();
-  $('room').value = cleanRoomCode(linkParams.get('room') || '');
+  $('room').value = Room.cleanCode(linkParams.get('room'));
   // The version comes from the simulation, the same file the server uses
   document.querySelectorAll('.ver').forEach((label) => {
     label.textContent = 'v' + Sim.VERSION;

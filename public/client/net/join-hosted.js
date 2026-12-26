@@ -1,11 +1,12 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // Joining a hosted game: set up a direct connection through the server list, then talk to the host
 // over a data channel with the same messages as a server.
+import * as Room from '../../room.js';
 import * as Sim from '../../sim.js';
 import { $ } from '../dom.js';
 import { game } from '../state.js';
 import { attachSocket, closeNet } from './online.js';
-import { openPeer, openSignaling, parseMessage, sendJson } from './peer.js';
+import { openPeer, openSignaling, sendJson } from './peer.js';
 
 const CONNECT_TIMEOUT_MS = 15000;
 
@@ -61,7 +62,7 @@ function openHostSocket(gameId, name, password) {
       signaling.close(); // the setup is done; the game runs over the channel
     };
     channel.onmessage = (message) => {
-      if (parseMessage(message.data)?.t === 'error') {
+      if (Room.parseMessage(message.data)?.t === 'error') {
         hostGaveReason = true;
       }
       socket.onmessage?.(message);
@@ -74,7 +75,7 @@ function openHostSocket(gameId, name, password) {
     }
   };
   signaling.onmessage = (e) => {
-    const message = parseMessage(e.data);
+    const message = Room.parseMessage(e.data);
     if (message?.t === 'error') {
       finish(message.text || GAME_GONE);
     } else if (message?.t === 'signal') {

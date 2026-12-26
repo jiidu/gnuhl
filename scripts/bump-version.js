@@ -14,14 +14,12 @@ const part = process.argv[2] || 'patch';
 const pkgFile = path.join(root, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
 const [major, minor, patch] = pkg.version.split('.').map(Number);
-const next =
-  part === 'major'
-    ? `${major + 1}.0.0`
-    : part === 'minor'
-      ? `${major}.${minor + 1}.0`
-      : part === 'patch'
-        ? `${major}.${minor}.${patch + 1}`
-        : null;
+const nextVersions = {
+  major: `${major + 1}.0.0`,
+  minor: `${major}.${minor + 1}.0`,
+  patch: `${major}.${minor}.${patch + 1}`,
+};
+const next = nextVersions[part];
 if (!next) {
   console.error('Usage: bump-version.js [patch|minor|major]');
   process.exit(1);
