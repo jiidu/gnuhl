@@ -76,7 +76,9 @@ function handleSignalingMessage(message) {
       peer?.setup.receive(message.data);
       break;
     case 'peer-left':
-      if (peer && !peer.client) {
+      // Players leave the server list as soon as they are connected, perhaps before their first
+      // message has arrived here, so this means "gave up" only when there is no connection
+      if (peer && peer.setup.connection.connectionState !== 'connected') {
         dropPeer(peer);
       }
       break;
