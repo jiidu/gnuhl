@@ -8,4 +8,4 @@
 export const PROTOCOL = 2; // 2: a spectator is moved into a freed player slot ('slot' message)
 
 // Game version (semantic versioning). Kept in step with package.json by scripts/bump-version.js.
-export const VERSION = '0.4.18';
+export const VERSION = '0.4.19';
