@@ -306,6 +306,31 @@ test('a plain shot the goalie sees is nearly always saved; a deke, a tip or a on
   }
 });
 
+test('the goalie clears a slow puck at his feet, also after a glove catch', () => {
+  const clears = (hasCaught) => {
+    const s = Sim.createState();
+    s.phase = 'play';
+    s.players.forEach((player) => {
+      player.x = 20;
+      player.z = 200 + player.i * 10;
+    });
+    const [goalie] = s.goalies;
+    const step = () => Sim.step(s, [], DT);
+    if (hasCaught) {
+      goalie.hold = 0.1;
+      for (let f = 0; f < 12; f++) {
+        step(); // he holds the puck and tosses it aside
+      }
+    }
+    const { x, z } = goalie;
+    Object.assign(s.puck, { x: x + 3, z: z + 3, vx: 0, vz: 0, owner: -1 });
+    step();
+    return Math.hypot(s.puck.vx, s.puck.vz) > 100;
+  };
+  assert.ok(clears(false), 'before a catch');
+  assert.ok(clears(true), 'after a catch');
+});
+
 test('bots have animal names in the snapshot; online rooms take a break after a game', () => {
   const s = Sim.createState();
   const n = Sim.snapshot(s).n;
