@@ -4,6 +4,21 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.18
+
+- **Story**: win the Golden Horn. Eight games against better and better teams. Your progress is
+  remembered in the browser.
+- **Penguins**: a new character. They play for the teams with a bird or wings in their name or logo,
+  such as Pittsburgh, which is now the **Tux**.
+- **My player**: choose your character, its skin, fur or feathers, the stick, the tape on the blade,
+  the number and the name. In multiplayer the look only shows on your own screen for now.
+- The button is now always a dash when you do not have the puck; it no longer calls for a pass.
+- Your bot teammate decides itself when to pass. It passes more often and before a defender is on
+  it, and sometimes waits until you are in front of the net for a tip.
+- Your bot teammate plays harder for you: it hits more, races for loose pucks and dashes back after
+  a carrier who got away.
+- The blade no longer turns yellow for a tip.
+
 ## 0.4.17
 
 - The goalie clears a slow puck at his feet also after he has caught one with the glove. Before,

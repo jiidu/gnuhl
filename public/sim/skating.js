@@ -12,6 +12,7 @@ import { MIN_PUSH } from './state.js';
 const isLoadingSlapshot = (player) => player.windup >= K.SLAP_HOLD;
 
 const agilityOf = (player) => (player.bot ? K.BOT_AGILE : 1);
+const botSpeedOf = (s, player) => (player.bot ? K.BOT_SPEED * s.skills[player.team].speed : 1);
 
 // Where the player pushes: x and z at most 1 long together, and the direction
 function readPush(player, input, hasPuck) {
@@ -68,19 +69,19 @@ function useEdges(player, direction, dt) {
   return 1;
 }
 
-function stride(player, push, dt) {
+function stride(s, player, push, dt) {
   if (!push.isOn) {
     // A loaded slapshot glides a little further
     slowDown(player, isLoadingSlapshot(player) ? K.FRIC * 0.35 : K.FRIC, dt);
     return;
   }
   const boost = useEdges(player, push.direction, dt);
-  const acceleration = K.ACC * (player.bot ? K.BOT_SPEED : 1) * boost;
+  const acceleration = K.ACC * botSpeedOf(s, player) * boost;
   player.vx += push.x * acceleration * dt;
   player.vz += push.z * acceleration * dt;
 }
 
-function topSpeed(player, hasPuck) {
+function topSpeed(s, player, hasPuck) {
   let speed = hasPuck ? K.MAXV_PUCK : K.MAXV;
   if (player.windup >= 0 && !isLoadingSlapshot(player)) {
     speed *= 0.85; // a loaded slapshot keeps its glide speed
@@ -88,9 +89,7 @@ function topSpeed(player, hasPuck) {
   if (player.deflect) {
     speed *= 0.8;
   }
-  if (player.bot) {
-    speed *= K.BOT_SPEED;
-  }
+  speed *= botSpeedOf(s, player);
   return player.dashT > 0 ? Math.max(speed, K.DASH_V) : speed;
 }
 
@@ -157,9 +156,9 @@ function readAim(player, input) {
 export function skate(s, player, input, dt, canDeke) {
   const hasPuck = s.puck.owner === player.i;
   const push = readPush(player, input, hasPuck);
-  const max = topSpeed(player, hasPuck);
+  const max = topSpeed(s, player, hasPuck);
   readAim(player, input);
-  stride(player, push, dt);
+  stride(s, player, push, dt);
   let bladeMoved = 0;
   if (player.aimed) {
     bladeMoved = moveAimedStick(player, dt);

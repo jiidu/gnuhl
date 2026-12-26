@@ -9,11 +9,10 @@ import { GOALS, MID } from './rink.js';
 import { K } from './rules.js';
 import { passToTeammate, releaseButton, shoot } from './shooting.js';
 import { skate } from './skating.js';
-import { EMPTY, addEvent } from './state.js';
+import { EMPTY } from './state.js';
 
 const PLAYER_RADIUS = 5;
 const GOALIE_DISTANCE = 11; // a skater gets no closer to a goalie
-const CALL_SECONDS = 1.3;
 
 // ---- Input ----
 
@@ -80,7 +79,6 @@ function useButtonsWithPuck(s, player, input, dt) {
     }
   }
   player.deflect = false;
-  player.callPassT = 0;
   player.callShot = false;
   player.heldFor = -1;
 }
@@ -104,30 +102,12 @@ function isAtNet(player) {
   return depth > 3 && depth < 36 && Math.abs(player.x - MID) < 24;
 }
 
-// The teammate has just shot; the player has nothing to press while the puck is on its way
-function isTeammatesShot(s, player) {
-  const { owner, shooter, shotT, kind } = s.puck;
-  const isShot = kind !== 'pass' && kind !== 'saucer';
-  const isTeammates =
-    shooter >= 0 && shooter !== player.i && s.players[shooter].team === player.team;
-  return owner < 0 && isTeammates && shotT < 1.2 && isShot;
-}
-
-// Without the puck a press is a call for a pass when the teammate has it. Otherwise it is a dash
-// with the stick out (a poke check); a dash that runs into an opponent is a body check.
-function useHumanButton(s, player, input, teamHasPuck, isTeamShot) {
-  const isPressed = input.shoot && !player.prev.shoot;
-  if (teamHasPuck) {
-    if (isPressed) {
-      player.callPassT = CALL_SECONDS;
-      addEvent(s, { t: 'call', p: player.i, k: 'pass' });
-    }
-  } else if (!isTeamShot) {
-    if (isPressed) {
-      swing(s, player);
-      dash(s, player, input);
-    }
-    player.callPassT = 0;
+// Without the puck a press is always a dash with the stick out (a poke check); a dash that runs
+// into an opponent is a body check
+function useHumanButton(s, player, input, teamHasPuck) {
+  if (input.shoot && !player.prev.shoot) {
+    swing(s, player);
+    dash(s, player, input);
   }
   player.deflect = isAtNet(player);
   player.callShot = player.deflect && teamHasPuck;
@@ -141,7 +121,7 @@ function useButtonsWithoutPuck(s, player, input, dt) {
   if (player.bot) {
     useBotButtons(s, player, input, teamHasPuck);
   } else {
-    useHumanButton(s, player, input, teamHasPuck, isTeammatesShot(s, player));
+    useHumanButton(s, player, input, teamHasPuck);
   }
   // Pressed as a pass arrives, the button loads a one-timer (a long hold before it does not)
   if (!input.shoot) {
@@ -153,17 +133,7 @@ function useButtonsWithoutPuck(s, player, input, dt) {
 
 // ---- One player ----
 
-const TIMERS = [
-  'checkT',
-  'checkCd',
-  'dashT',
-  'dashCd',
-  'swingT',
-  'swingCd',
-  'dekeT',
-  'dekeCd',
-  'callPassT',
-];
+const TIMERS = ['checkT', 'checkCd', 'dashT', 'dashCd', 'swingT', 'swingCd', 'dekeT', 'dekeCd'];
 
 function runTimers(player, dt) {
   for (const timer of TIMERS) {

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
 // Keyboard, mouse and gamepad. Keyboard: skating only (and Esc). Mouse: moving it moves the stick
 // and aims; the left button is the one button for everything (with the puck: pass, shot or slapshot;
-// without it: a dash, or a call for a pass). The same button is RT on a gamepad and A on a touch
+// without it: a dash). The same button is RT on a gamepad and A on a touch
 // screen.
 //
 // (The browser's right-click menu is blocked by a small script at the top of index.html. Firefox

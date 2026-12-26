@@ -20,13 +20,15 @@ export const PLAYER = {
   DEKING: 10,
   STICK_X: 11,
   STICK_Z: 12,
-  CALL: 13, // 0 = none, 1 = pass, 2 = shoot
+  CALL: 13, // 0 or CALL_SHOT; versions before 0.4.18 also had 1, a call for a pass
   SKATE: 14, // see SKATE in poses.js
   LEAN: 15,
   SWINGING: 17, // 16 and 18 are not in use any more
   DASHING: 19,
   HELMET: 20,
 };
+
+export const CALL_SHOT = 2; // stands in front of the net and wants the shot
 
 const SAUCER_PEAK = 7; // the height of a saucer pass and of a slapshot, in pixels
 const SHOT_PEAK = 13;
@@ -46,13 +48,6 @@ function puckHeight(puck) {
   return 0;
 }
 
-function callOf(player) {
-  if (player.callShot) {
-    return 2;
-  }
-  return player.callPassT > 0 ? 1 : 0;
-}
-
 function playerNumbers(player) {
   const numbers = new Array(21).fill(0);
   numbers[PLAYER.X] = oneDecimal(player.x);
@@ -68,7 +63,7 @@ function playerNumbers(player) {
   numbers[PLAYER.DEKING] = flag(player.dekeT > 0);
   numbers[PLAYER.STICK_X] = oneDecimal(player.stickX);
   numbers[PLAYER.STICK_Z] = oneDecimal(player.stickZ);
-  numbers[PLAYER.CALL] = callOf(player);
+  numbers[PLAYER.CALL] = player.callShot ? CALL_SHOT : 0;
   numbers[PLAYER.SKATE] = player.skate;
   numbers[PLAYER.LEAN] = player.lean;
   numbers[PLAYER.SWINGING] = flag(player.swingT > 0);

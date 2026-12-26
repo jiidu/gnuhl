@@ -285,3 +285,36 @@ export const GNU_HEAD_B = mirror([
   '.......KuuuM',
   '........KuuM',
 ]);
+
+// U = feathers, C and c = the white face, E and e = the beak
+export const PENGUIN_HEAD_F = mirror([
+  '.........KKK',
+  '.......KKUUU',
+  '......KUUUUU',
+  '.....KUUUUUU',
+  '.....KUUCCUU',
+  '.....KUCCCCU',
+  '.....KUCTKCC',
+  '.....KUCTKCE',
+  '.....KUCCCEE',
+  '.....KUCCEEE',
+  '......KUCCee',
+  '.......KUCCe',
+  '........KKCC',
+]);
+
+export const PENGUIN_HEAD_B = mirror([
+  '.........KKK',
+  '.......KKUUU',
+  '......KUUUUU',
+  '.....KUUUUUU',
+  '.....KUUUUUu',
+  '.....KUUUUUU',
+  '.....KCUUUUU',
+  '.....KCCUUUU',
+  '.....KCCUUUU',
+  '.....KCUUUUU',
+  '......KUUUUU',
+  '.......KUUUU',
+  '........KUUU',
+]);

@@ -30,18 +30,6 @@ const GROWLS = {
     volume: 0.55,
     rough: 38,
   },
-  // call: "HEY!"
-  bark: {
-    duration: 0.3,
-    pitch: [125, 135, 95],
-    formants: [
-      [520, 1700],
-      [720, 1250],
-      [650, 1100],
-    ],
-    volume: 0.5,
-    rough: 30,
-  },
   // hit: "HNGH"
   grunt: {
     duration: 0.32,

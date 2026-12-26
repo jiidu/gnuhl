@@ -8,6 +8,7 @@ import { $ } from '../dom.js';
 import { areGnus, setGnus } from '../graphics/sprites.js';
 import { leaveGame, startTV } from '../modes.js';
 import { startOnline } from '../net/online.js';
+import { ownLook } from '../own-player.js';
 import { openDialog, resumeGame, show } from './screens.js';
 
 // The player's name as the game accepts it; an empty one is replaced with an animal
@@ -71,7 +72,7 @@ export function openLinkedRoom() {
 }
 
 export function initTitle() {
-  $('name').value = Room.animalName();
+  $('name').value = ownLook.name || Room.animalName();
   $('room').value = Room.cleanCode(linkParams.get('room'));
   // The version comes from the simulation, the same file the server uses
   document.querySelectorAll('.ver').forEach((label) => {
@@ -81,6 +82,10 @@ export function initTitle() {
   $('btn-single').addEventListener('click', () => {
     unlockAudio();
     show('teams');
+  });
+  $('btn-story').addEventListener('click', () => {
+    unlockAudio();
+    show('story');
   });
   $('btn-tv').addEventListener('click', () => {
     unlockAudio();

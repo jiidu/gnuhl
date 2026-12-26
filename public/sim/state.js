@@ -33,6 +33,7 @@ const newMind = () => ({
   lastInput: null,
   hadPuck: false,
   gotPuckAt: -1, // game time, -1 = does not have it
+  waitsForTip: false, // holds the puck until its human teammate is in front of the net
   windupT: -1, // holding the button for a shot
   passT: 0, // holding the button for a pass
   dekeShotT: 0, // time from the deke to the shot
@@ -90,8 +91,7 @@ function newPlayer(slot) {
     windup: -1, // seconds held with the puck, -1 = up
     passWindup: -1, // the same for a bot's pass button
     heldFor: -1, // seconds held without the puck
-    callPassT: 0,
-    callShot: false,
+    callShot: false, // in front of the net, asking the teammate for a shot
     passReceivedAt: NEVER,
     passWidth: 0, // how far across the ice that pass came
 
@@ -110,6 +110,15 @@ function newPlayer(slot) {
     spinFz: 0,
   };
 }
+
+// How good the bots and the goalie of a team are: each number multiplies a rule, 1 = as it is.
+// A game may give one team another skill after createState.
+const newSkill = () => ({
+  speed: 1, // BOT_SPEED
+  thinking: 1, // BOT_THINK: less is faster
+  stealing: 1, // BOT_STEAL
+  goalie: 1, // the chance of a save
+});
 
 const newGoalie = (net) => ({
   team: 1 - net,
@@ -174,6 +183,7 @@ export function createState() {
     // between games)
     players: [0, 1, 2, 3].map(newPlayer),
     goalies: [0, 1].map(newGoalie),
+    skills: [newSkill(), newSkill()], // by team
     puck: { ...newPuck(), ...noShotYet() },
   };
   const names = pickBotNames(s.players.length);

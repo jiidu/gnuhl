@@ -57,39 +57,90 @@ test('snapshots are plain JSON and carry the protocol fields', () => {
   assert.strictEqual(typeof Sim.PROTOCOL, 'number');
 });
 
-test('a bot teammate always passes when the human calls for the puck', () => {
+// A human (slot 0) and his bot teammate, who has the puck; the opponents are far away
+function startWithTeammateOnPuck({ human, mate }) {
+  const s = Sim.createState();
+  s.phase = 'play';
+  s.players[0].bot = false;
+  Object.assign(s.players[0], human);
+  Object.assign(s.players[1], mate);
+  Object.assign(s.players[2], { x: 20, z: 280 });
+  Object.assign(s.players[3], { x: 130, z: 280 });
+  s.puck.owner = 1;
+  return s;
+}
+
+// Runs the game with the human's input and returns the events
+function play(s, humanInput, seconds) {
+  const events = [];
+  for (let f = 0; f < seconds * 60; f++) {
+    const inputs = s.players.map((p) => (p.i === 0 ? humanInput(f) : Sim.botInput(s, p.i)));
+    Sim.step(s, inputs, DT);
+    events.push(...s.events.splice(0));
+  }
+  return events;
+}
+
+test('a bot teammate passes to an open human without being asked', () => {
+  const N = 100;
   let passed = 0;
-  const N = 200;
   for (let r = 0; r < N; r++) {
-    const s = Sim.createState();
-    s.phase = 'play';
-    const me = s.players[0];
-    const mate = s.players[1];
-    me.bot = false;
-    me.x = 40 + Math.random() * 70;
-    me.z = 140;
-    mate.x = 40 + Math.random() * 70;
-    mate.z = 175;
-    s.players[2].x = 20;
-    s.players[2].z = 40;
-    s.players[3].x = 130;
-    s.players[3].z = 40; // opponents far away
-    s.puck.owner = 1;
-    for (let f = 0; f < 60; f++) {
-      Sim.step(
-        s,
-        s.players.map((p) => (p.i === 0 ? { mx: 0, mz: 0, shoot: f === 2 } : Sim.botInput(s, p.i))),
-        DT,
-      );
-      const ev = s.events.find((e) => e.t === 'pass' && e.p === 1);
-      s.events.length = 0;
-      if (ev) {
-        passed++;
-        break;
+    const s = startWithTeammateOnPuck({ human: { x: 110, z: 110 }, mate: { x: 45, z: 190 } });
+    const events = play(s, () => Sim.EMPTY, 5);
+    passed += events.some((e) => e.t === 'pass' && e.p === 1) ? 1 : 0;
+  }
+  assert.ok(passed > N * 0.6, `passed only ${passed}/${N} times`);
+});
+
+test('a bot teammate also shoots for the stick of a human in front of the net', () => {
+  const N = 100;
+  let shots = 0;
+  for (let r = 0; r < N; r++) {
+    const atNet = { x: Sim.MID, z: Sim.GOALS[0].z + 14 };
+    const s = startWithTeammateOnPuck({ human: atNet, mate: { x: 50, z: atNet.z + 65 } });
+    const events = play(s, () => Sim.EMPTY, 4);
+    shots += events.some((e) => ['wrist', 'slap'].includes(e.t) && e.p === 1) ? 1 : 0;
+  }
+  assert.ok(shots > N * 0.5, `shot only ${shots}/${N} times`);
+});
+
+// The same random numbers in every run, for a test that compares counts (the mulberry32 generator)
+function useFixedRandom(t, seed) {
+  let state = seed;
+  t.mock.method(Math, 'random', () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  });
+}
+
+test('the bot teammate of a human dashes more than the opponents, and hits', (t) => {
+  useFixedRandom(t, 1);
+  const s = Sim.createState();
+  s.players[0].bot = false;
+  const counts = { lunge: [0, 0, 0, 0], hit: [0, 0, 0, 0] };
+  for (let f = 0; f < 60 * 60 * 30; f++) {
+    // The human skates like a bot but never presses the button
+    const inputs = s.players.map((p) => Sim.botInput(s, p.i));
+    Object.assign(inputs[0], { shoot: false });
+    Sim.step(s, inputs, DT);
+    for (const e of s.events.splice(0)) {
+      if (e.t in counts) {
+        counts[e.t][e.t === 'hit' ? e.a : e.p]++;
       }
     }
   }
-  assert.strictEqual(passed, N, `teammate passed only ${passed}/${N} times`);
+  const [, dashes, ...othersDashes] = counts.lunge;
+  assert.ok(dashes > Math.max(...othersDashes) * 1.2, JSON.stringify(counts));
+  assert.ok(counts.hit[1] > 30, JSON.stringify(counts)); // more than one a minute
+});
+
+test('the button is a dash without the puck, also when the teammate has it', () => {
+  const s = startWithTeammateOnPuck({ human: { x: 110, z: 200 }, mate: { x: 45, z: 200 } });
+  const events = play(s, (f) => ({ ...Sim.EMPTY, shoot: f === 2 }), 0.2);
+  assert.ok(events.some((e) => e.t === 'lunge' && e.p === 0));
+  assert.ok(!events.some((e) => e.t === 'call'));
 });
 
 test('rule overrides are applied and clamped to known keys', () => {
