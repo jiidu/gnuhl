@@ -104,7 +104,19 @@ test('a bot teammate also shoots for the stick of a human in front of the net', 
   assert.ok(shots > N * 0.5, `shot only ${shots}/${N} times`);
 });
 
-test('the bot teammate of a human dashes more than the opponents, and hits', () => {
+// The same random numbers in every run, for a test that compares counts (the mulberry32 generator)
+function useFixedRandom(t, seed) {
+  let state = seed;
+  t.mock.method(Math, 'random', () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  });
+}
+
+test('the bot teammate of a human dashes more than the opponents, and hits', (t) => {
+  useFixedRandom(t, 1);
   const s = Sim.createState();
   s.players[0].bot = false;
   const counts = { lunge: [0, 0, 0, 0], hit: [0, 0, 0, 0] };
