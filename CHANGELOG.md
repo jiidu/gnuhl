@@ -4,6 +4,15 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.21
+
+- **My players**: also your bot teammate has a character, colours, a stick, a number and a name of
+  your choice.
+- **His tactics**: tell the teammate how often to pass, shoot and hit, and choose a set play or make
+  your own: where he goes in the attacking zone and what he does with the puck. In single player and
+  the story, also in the middle of a game from the pause menu.
+- The arrow keys work on the team select screen also after you have used the arrows of another screen.
+
 ## 0.4.20
 
 - The title screen has a link to more games by me.

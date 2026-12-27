@@ -31,9 +31,9 @@ const IS_VALID = {
 export const isValidSetting = (key, value) => IS_VALID[key](value);
 
 // A look from storage or from the network: only the known settings, and the default for each that is
-// missing or not possible
-export function cleanLook(raw) {
-  const look = { ...DEFAULTS };
+// missing or not possible. defaults: the ones that are not the usual.
+export function cleanLook(raw, defaults = {}) {
+  const look = { ...DEFAULTS, ...defaults };
   for (const key of LOOK_KEYS) {
     if (raw && isValidSetting(key, raw[key])) {
       look[key] = raw[key];

@@ -19,7 +19,7 @@ npm run build      # single-file version into dist/gnuhl.html
   browser and on the server, so keep it free of browser- and Node-only APIs. The file only lists
   what the others may use; the code is in `public/sim/`: `rules.js` has the numbers behind the
   feel of the game, `state.js` what a game consists of, `game.js` the course of one step, and
-  `bots/` the computer players.
+  `bots/` the computer players (what a human can tell the teammate to do is in `bots/tactics.js`).
 - `public/client/` is everything the player sees and hears. `main.js` starts the game and runs the
   frame loop, `state.js` is the state the parts share, and the rest is split by subject:
   `graphics/`, `audio/`, `input/`, `menus/` and `net/`. The teams are in `team-data.js` and the chapters and

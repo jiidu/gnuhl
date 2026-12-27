@@ -17,10 +17,18 @@ import {
 } from './lanes.js';
 import { PLAY, WITH_HUMAN, spotAt } from './plays.js';
 import { isNear, settleAt, skateToNet, skateTowards } from './steering.js';
+import { AMOUNT, PLAN } from './tactics.js';
 
 const TAP_SECONDS = 0.05; // the pass button for a pass along the ice
 const SAUCER_SECONDS = K.SAUCER_HOLD + 0.08; // ... and for a saucer pass
 const SHOT_SECONDS = 0.02; // the shoot button for a wrist shot
+
+const POINT_DEPTH = 55; // farther out from the goal line than this is "at the point"
+
+// What the tactics do to the chance of a pass to a human and of a shot
+const PASS_FACTOR = { [AMOUNT.SELDOM]: 0.2, [AMOUNT.NORMAL]: 1, [AMOUNT.OFTEN]: 3 };
+const SHOT_FACTOR = { [AMOUNT.SELDOM]: 0.4, [AMOUNT.NORMAL]: 1, [AMOUNT.OFTEN]: 2.5 };
+const shotFactorOf = ({ me }) => SHOT_FACTOR[me.tactics.shooting];
 
 const chance = (probability) => Math.random() < probability;
 
@@ -35,6 +43,7 @@ function pass(bot, { isSaucer = false } = {}) {
   bot.input.pass = true;
   if (bot.play) {
     bot.play.passes++;
+    bot.play.isReturned = isInZone(bot, bot.me);
   }
   return true;
 }
@@ -149,14 +158,23 @@ function shootOneTimer(s, bot, view) {
 
 // For a teammate in front of the net: aimed at his stick, or through his screen
 function shootFromPoint(s, bot, view) {
-  const isAtPoint = view.depth > 55 && view.depth < 95 && view.inZone;
+  const isAtPoint = view.depth > POINT_DEPTH && view.depth < 95 && view.inZone;
   const canShoot = isAtPoint && view.isMateAtNet && view.hasAngle;
-  return canShoot && chance(bot.mate.deflect ? 0.6 : 0.35) && shoot(bot, chance(0.6));
+  const share = (bot.mate.deflect ? 0.6 : 0.35) * shotFactorOf(bot);
+  return canShoot && chance(share) && shoot(bot, chance(0.6));
 }
 
 function shootFromClose(s, bot, view) {
   const isClear = view.hasAngle && view.depth < 34 && view.isShotOpen;
-  return isClear && chance(0.25) && shoot(bot, false);
+  return isClear && chance(0.25 * shotFactorOf(bot)) && shoot(bot, false);
+}
+
+// The human wants him to shoot. From the point he waits for the human to get to the net.
+function shootAsPlanned(s, bot, view) {
+  const isPlanned = bot.me.tactics.withPuck === PLAN.SHOOT && view.inZone && view.hasAngle;
+  const isAtPoint = view.depth > POINT_DEPTH;
+  const isReady = !isAtPoint || view.isMateAtNet || view.heldFor > LONGEST_TIP_WAIT;
+  return isPlanned && isReady && chance(0.5) && shoot(bot, isAtPoint && chance(0.6));
 }
 
 // ---- Tricks ----
@@ -305,7 +323,13 @@ function playSecondHalf(s, bot, view) {
 // The bot itself decides when to pass. It passes a lot, but only when the pass makes sense, and now
 // and then it keeps the puck until the human is in front of the net for a tip.
 
-const TIP_WAIT_SHARE = 0.35; // share of the bot's possessions in which it waits for that
+// Share of the bot's possessions in which it waits for that
+const TIP_WAIT_SHARE = {
+  [PLAN.DECIDE]: 0.35,
+  [PLAN.GIVE_BACK]: 0,
+  [PLAN.SHOOT]: 1,
+  [PLAN.DRIVE]: 0,
+};
 const LONGEST_TIP_WAIT = 3; // seconds
 const FIRST_LOOK = 0.4; // no pass sooner than this, or the puck only bounces between the two
 const PASS_RANGE = { min: 18, max: 130 };
@@ -331,21 +355,33 @@ function passValue(s, bot, view) {
   return view.inZone && view.mateDepth < 90 ? 0.15 : 0.06; // keeps the puck moving
 }
 
+const GIVE_BACK_CHANCE = 0.9; // in one decision, when the pass would get there
+
+function passChance(s, bot, view) {
+  const { passing, withPuck } = bot.me.tactics;
+  const value = passValue(s, bot, view);
+  if (view.inZone && withPuck === PLAN.GIVE_BACK && value > 0) {
+    return GIVE_BACK_CHANCE;
+  }
+  return value * PASS_FACTOR[passing];
+}
+
 function passToHuman(s, bot, view) {
-  const { ai, mate } = bot;
+  const { ai, mate, me } = bot;
   if (mate.bot || view.heldFor < FIRST_LOOK) {
     return false;
   }
   const isWaiting = ai.waitsForTip && view.inZone && view.heldFor < LONGEST_TIP_WAIT;
-  if (isWaiting && !view.isPressed) {
+  const isDriving = me.tactics.withPuck === PLAN.DRIVE && view.inZone;
+  if ((isWaiting || isDriving) && !view.isPressed) {
     return false;
   }
-  return chance(passValue(s, bot, view)) && pass(bot);
+  return chance(passChance(s, bot, view)) && pass(bot);
 }
 
 // Waits at the point for the human to get to the net, then shoots for his stick
 function waitForHuman(s, bot, view) {
-  const isAtPoint = bot.play?.kind === WITH_HUMAN && view.inZone && view.depth > 55;
+  const isAtPoint = bot.play?.kind === WITH_HUMAN && view.inZone && view.depth > POINT_DEPTH;
   const isWaiting = isAtPoint && bot.ai.waitsForTip && view.heldFor < LONGEST_TIP_WAIT;
   if (!isWaiting || view.isMateAtNet) {
     return false;
@@ -362,8 +398,19 @@ function dekeInClose(s, bot, view) {
 
 function shootEventually(s, bot, view) {
   const canShoot = view.hasAngle && view.depth < 110;
-  const wantsTo = canShoot && (view.heldFor > 3.5 || (view.isShotOpen && chance(0.08)));
+  const factor = shotFactorOf(bot);
+  const isImpatient = view.heldFor > 3.5 / factor;
+  const wantsTo = canShoot && (isImpatient || (view.isShotOpen && chance(0.08 * factor)));
   return wantsTo && shoot(bot, view.depth > 60 && chance(0.4));
+}
+
+// The human wants him to go all the way by himself
+function driveToNet(s, bot, view) {
+  const isPlanned = bot.me.tactics.withPuck === PLAN.DRIVE && view.inZone;
+  if (isPlanned) {
+    FIRST_HALF[PLAY.DANGLE](bot, view, bot.me.x < MID ? -1 : 1);
+  }
+  return isPlanned;
 }
 
 function passForward(s, bot, view) {
@@ -396,6 +443,7 @@ const DECISIONS = [
   shootOneTimer,
   shootFromPoint,
   shootFromClose,
+  shootAsPlanned,
   passToHuman,
   doTricks,
   playFirstHalf,
@@ -403,6 +451,7 @@ const DECISIONS = [
   waitForHuman,
   dekeInClose,
   shootEventually,
+  driveToNet,
   passForward,
   skateForward,
 ];
@@ -413,7 +462,7 @@ export function playWithPuck(s, bot) {
   }
   if (bot.ai.gotPuckAt < 0) {
     bot.ai.gotPuckAt = s.t;
-    bot.ai.waitsForTip = !bot.mate.bot && chance(TIP_WAIT_SHARE);
+    bot.ai.waitsForTip = !bot.mate.bot && chance(TIP_WAIT_SHARE[bot.me.tactics.withPuck]);
   }
   const view = lookAround(s, bot);
   DECISIONS.some((decide) => decide(s, bot, view));

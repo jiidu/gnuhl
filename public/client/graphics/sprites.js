@@ -156,6 +156,6 @@ export const previewSprite = (side) =>
     look: side === 0 ? ownLook : null,
   });
 
-// The player's own character in the home team's gear
-export const ownSprite = (facing) =>
-  skaterSprite({ ...STANDING, team: 0, slot: 0, facing, look: ownLook });
+// A customized player of the home team
+export const homeSprite = (slot, look, facing) =>
+  skaterSprite({ ...STANDING, team: 0, slot, facing, look });

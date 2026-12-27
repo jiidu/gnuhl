@@ -78,7 +78,7 @@ export function drawText(text, x, y, color, { target = ctx, stretch = 1 } = {}) 
 const MAX_LINE_PIXELS = 400; // longer than any line on the screen
 
 // Bresenham's line: one hard pixel at a time
-export function drawLine(fromX, fromY, toX, toY, color) {
+export function drawLine(fromX, fromY, toX, toY, color, target = ctx) {
   let x = Math.round(fromX);
   let y = Math.round(fromY);
   const endX = Math.round(toX);
@@ -88,9 +88,9 @@ export function drawLine(fromX, fromY, toX, toY, color) {
   const stepX = x < endX ? 1 : -1;
   const stepY = y < endY ? 1 : -1;
   let error = width + height;
-  ctx.fillStyle = color;
+  target.fillStyle = color;
   for (let i = 0; i < MAX_LINE_PIXELS; i++) {
-    ctx.fillRect(x, y, 1, 1);
+    target.fillRect(x, y, 1, 1);
     if (x === endX && y === endY) {
       break;
     }

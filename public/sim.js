@@ -4,6 +4,14 @@
 // The game logic, the same in the browser and on the server (Node). This is all that the rest of
 // the code uses of it: create a state, ask the bots for their inputs, step, and take a snapshot.
 export { botInput } from './sim/bots/index.js';
+export {
+  PLAYBOOK,
+  PLAY_STEPS,
+  SPOTS,
+  TACTIC_CHOICES,
+  cleanTactics,
+  playbookNameOf,
+} from './sim/bots/tactics.js';
 export { step } from './sim/game.js';
 export { SKATE } from './sim/poses.js';
 export { GOALS, L, LAYOUT, MID, POST_L, POST_R, R, W } from './sim/rink.js';

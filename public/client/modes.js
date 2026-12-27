@@ -7,10 +7,12 @@ import { cancelCountdown, startIntro } from './intro.js';
 import { show } from './menus/screens.js';
 import { closeStats } from './menus/stats-screen.js';
 import { closeNet } from './net/online.js';
+import { teammateName } from './own-player.js';
 import { endReplay } from './replay.js';
 import { useState } from './simulation.js';
-import { game } from './state.js';
+import { game, teammateSlot } from './state.js';
 import { chapterAt, opponentSkill, story } from './story.js';
+import { tactics } from './tactics.js';
 import { TEAM_DB } from './team-data.js';
 import { applyTeams, chosenTeams } from './teams.js';
 
@@ -66,11 +68,20 @@ function startGameWithIntro(mode, mySlot) {
   startIntro();
 }
 
+// The names and the teammate's tactics, at the start of a game or changed in the middle of it. The
+// looks need nothing: they are read for every frame.
+export function usePlayersInGame(name) {
+  const me = game.state.players[game.mySlot];
+  const teammate = game.state.players[teammateSlot(game.mySlot)];
+  me.name = name;
+  teammate.botName = teammateName() || teammate.botName;
+  teammate.tactics = { ...tactics };
+}
+
 export function startLocal(name) {
   startGameWithIntro('local', 0);
-  const [me] = game.state.players;
-  me.bot = false;
-  me.name = name;
+  game.state.players[game.mySlot].bot = false;
+  usePlayersInGame(name);
 }
 
 // The next chapter of the story: a game against a team that is a little better than the last one

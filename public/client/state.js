@@ -18,6 +18,8 @@ export const game = {
   serverName: '',
 };
 
+export const teammateSlot = (slot) => slot ^ 1; // 0 and 1, 2 and 3
+
 export const isNetGame = () => game.mode === 'online' || game.mode === 'host';
 
 // The modes that stop for a countdown at every faceoff and have a real pause

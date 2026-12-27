@@ -1,62 +1,86 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// The MY PLAYER screen: the player's own character, gear, number and name.
-import { CHARACTER_CHOICES, MAX_NUMBER, TEAMS_OWN, TONE_COUNT } from '../../look.js';
+// The MY PLAYERS screen: what the player's own character and the bot teammate look like, and how
+// the teammate plays. It has a page for each.
+//
+// A page is a set of rows. A row has label(), text() for the value it shows, and change(direction)
+// that takes the value one step on (1) or back (-1). One with type(text) can also be typed.
 import { cleanName } from '../../room.js';
 import { $ } from '../dom.js';
-import { characterOf, clearSprites, ownSprite } from '../graphics/sprites.js';
+import { clearSprites, homeSprite } from '../graphics/sprites.js';
 import { stickColors } from '../graphics/stick.js';
-import { STICKS, TAPES, changeOwnLook, ownLook } from '../own-player.js';
+import { usePlayersInGame } from '../modes.js';
+import {
+  changeOwnLook,
+  changeTeammateLook,
+  lookOfTeammate,
+  ownLook,
+  teammateName,
+} from '../own-player.js';
+import { nextOf } from './choices.js';
+import { createLookRows } from './look-rows.js';
+import { drawPlay } from './play-drawing.js';
 import { show } from './screens.js';
+import { TACTIC_ROWS } from './tactic-rows.js';
 
-const ownCharacter = () => characterOf(0, ownLook);
+const OWN_SLOT = 0; // the places in the home team, for the preview
+const TEAMMATE_SLOT = 1;
 
-const next = (index, direction, count) => (index + direction + count) % count;
+function changeOwnName(typed) {
+  $('name').value = cleanName(typed);
+  changeOwnLook({ name: $('name').value });
+}
 
-// ---- The settings, one row each ----
-// text(): what the row shows. change(direction): the new value, one step on (1) or back (-1).
+// Without a name the teammate gets a random one for every game
+const changeTeammateName = (typed) =>
+  changeTeammateLook({ name: typed.trim() ? cleanName(typed) : '' });
 
-const toneInUse = () => ownLook.tone ?? ownCharacter().usualTone(0);
-
-const SETTINGS = {
-  character: {
-    text: () => (ownLook.character === TEAMS_OWN ? "TEAM'S OWN" : ownCharacter().name),
-    change(direction) {
-      const index = CHARACTER_CHOICES.indexOf(ownLook.character);
-      return CHARACTER_CHOICES[next(index, direction, CHARACTER_CHOICES.length)];
+const PAGES = {
+  me: {
+    rows: createLookRows({
+      look: () => ownLook,
+      otherNumber: () => lookOfTeammate().number,
+      slot: OWN_SLOT,
+      change: changeOwnLook,
+    }),
+    person: {
+      look: () => ownLook,
+      slot: OWN_SLOT,
+      name: () => $('name').value,
+      changeName: changeOwnName,
     },
   },
-  tone: {
-    text: () => ownCharacter().tones[toneInUse()].name,
-    change: (direction) => next(toneInUse(), direction, TONE_COUNT),
+  teammate: {
+    rows: createLookRows({
+      look: lookOfTeammate,
+      otherNumber: () => ownLook.number,
+      slot: TEAMMATE_SLOT,
+      change: changeTeammateLook,
+    }),
+    person: {
+      look: lookOfTeammate,
+      slot: TEAMMATE_SLOT,
+      name: teammateName,
+      changeName: changeTeammateName,
+    },
   },
-  stick: {
-    text: () => STICKS[ownLook.stick].name,
-    change: (direction) => next(ownLook.stick, direction, STICKS.length),
-  },
-  tape: {
-    text: () => TAPES[ownLook.tape].name,
-    change: (direction) => next(ownLook.tape, direction, TAPES.length),
-  },
-  number: {
-    text: () => String(ownLook.number),
-    change: (direction) => 1 + next(ownLook.number - 1, direction, MAX_NUMBER),
-  },
+  tactics: { rows: TACTIC_ROWS, person: null },
 };
-const SETTING_KEYS = Object.keys(SETTINGS);
+const PAGE_NAMES = Object.keys(PAGES);
 
-let selectedKey = SETTING_KEYS[0]; // the row the keyboard changes
+const TABS = 'tabs'; // the arrow keys are on the tabs, not on a row
 
-const rowOf = (key) => document.querySelector(`.lookrow[data-setting="${key}"]`);
+let openPage = 'me';
+let selectedKey = TABS;
 
 // ---- Drawing ----
 
 const SPRITE_LEFT = 8;
 
-function drawPreview(canvasId, facing) {
+function drawPreview(canvasId, facing, { look, slot }) {
   const canvas = $(canvasId);
   const target = canvas.getContext('2d');
-  const sprite = ownSprite(facing);
-  const colors = stickColors(ownLook);
+  const sprite = homeSprite(slot, look(), facing);
+  const colors = stickColors(look());
   const fill = (color, x, y, width, height) => {
     target.fillStyle = color;
     target.fillRect(x, y, width, height);
@@ -71,50 +95,131 @@ function drawPreview(canvasId, facing) {
   fill(colors.tapeShade, x, 33, 7, 1);
 }
 
-export function drawCharacterScreen() {
-  for (const key of SETTING_KEYS) {
-    const row = rowOf(key);
-    row.classList.toggle('sel', key === selectedKey);
-    if (key === 'number') {
-      $('look-number').value = SETTINGS.number.text();
+const rowElement = (key) => $('look-rows').querySelector(`[data-setting="${key}"]`);
+
+function drawRows() {
+  for (const [key, row] of Object.entries(PAGES[openPage].rows)) {
+    const element = rowElement(key);
+    element.classList.toggle('sel', key === selectedKey);
+    element.querySelector('.looklabel').textContent = row.label();
+    const value = element.querySelector('.lookvalue');
+    if (row.type) {
+      value.value = row.text();
     } else {
-      row.querySelector('.lookvalue').textContent = SETTINGS[key].text();
+      value.textContent = row.text();
     }
   }
-  $('look-tone-label').textContent = ownCharacter().toneLabel;
-  $('look-name').value = $('name').value;
-  drawPreview('look-front', 'front');
-  drawPreview('look-back', 'back');
 }
+
+function drawTabs() {
+  $('look-tabs').classList.toggle('sel', selectedKey === TABS);
+  document.querySelectorAll('.looktab').forEach((tab) => {
+    tab.setAttribute('aria-pressed', String(tab.dataset.page === openPage));
+  });
+}
+
+function drawPage() {
+  const { person } = PAGES[openPage];
+  drawTabs();
+  drawRows();
+  $('look-figures').hidden = !person;
+  $('look-name-row').hidden = !person;
+  $('look-play').hidden = !!person;
+  $('look-play-hint').hidden = !!person;
+  if (person) {
+    $('look-name').value = person.name();
+    $('look-name').placeholder = openPage === 'teammate' ? 'RANDOM' : '';
+    drawPreview('look-front', 'front', person);
+    drawPreview('look-back', 'back', person);
+  } else {
+    drawPlay($('look-play'));
+  }
+}
+
+// ---- Building the rows ----
+
+function createArrow(key, direction) {
+  const arrow = document.createElement('button');
+  arrow.className = 'arrow';
+  arrow.textContent = direction < 0 ? '◀' : '▶';
+  arrow.setAttribute('aria-label', direction < 0 ? 'Previous' : 'Next');
+  arrow.addEventListener('click', () => stepRow(key, direction));
+  return arrow;
+}
+
+function createTypedValue(row, id) {
+  const input = document.createElement('input');
+  Object.assign(input, { id, maxLength: 2, inputMode: 'numeric', autocomplete: 'off' });
+  input.addEventListener('change', () => {
+    row.type(input.value);
+    showChange();
+  });
+  return input;
+}
+
+function createRow(key, row) {
+  const element = document.createElement('div');
+  element.className = 'lookrow';
+  element.dataset.setting = key;
+  const label = document.createElement(row.type ? 'label' : 'span');
+  label.className = 'looklabel';
+  const valueId = `look-${key}`;
+  const value = row.type ? createTypedValue(row, valueId) : document.createElement('b');
+  value.classList.add('lookvalue');
+  if (row.type) {
+    label.htmlFor = valueId;
+  }
+  element.append(label, createArrow(key, -1), value, createArrow(key, 1));
+  return element;
+}
+
+function turnToPage(name) {
+  openPage = name;
+  selectedKey = TABS;
+  const rows = Object.entries(PAGES[name].rows);
+  $('look-rows').classList.toggle('tactics', name === 'tactics');
+  $('look-rows').replaceChildren(...rows.map(([key, row]) => createRow(key, row)));
+  drawPage();
+}
+
+// Called when the screen opens
+export const drawCharacterScreen = () => turnToPage(openPage);
 
 // ---- Changing ----
 
-function changeLook(changes) {
-  changeOwnLook(changes);
+function showChange() {
   clearSprites();
-  drawCharacterScreen();
+  drawPage();
 }
 
-function stepSetting(key, direction) {
+function stepRow(key, direction) {
   selectedKey = key;
-  const changes = { [key]: SETTINGS[key].change(direction) };
-  if (key === 'character') {
-    changes.tone = null; // the colours of another character are different ones
+  PAGES[openPage].rows[key].change(direction);
+  showChange();
+}
+
+function stepSelected(direction) {
+  if (selectedKey === TABS) {
+    turnToPage(nextOf(PAGE_NAMES, openPage, direction));
+  } else {
+    stepRow(selectedKey, direction);
   }
-  changeLook(changes);
 }
 
 function selectRow(direction) {
-  const index = SETTING_KEYS.indexOf(selectedKey);
-  selectedKey = SETTING_KEYS[next(index, direction, SETTING_KEYS.length)];
-  drawCharacterScreen();
+  const keys = [TABS, ...Object.keys(PAGES[openPage].rows)];
+  selectedKey = nextOf(keys, selectedKey, direction);
+  drawPage();
+  (selectedKey === TABS ? $('look-tabs') : rowElement(selectedKey)).scrollIntoView({
+    block: 'nearest',
+  });
 }
 
 // Returns true when the key did something here
 export function handleCharacterKey(code) {
   const actions = {
-    ArrowLeft: () => stepSetting(selectedKey, -1),
-    ArrowRight: () => stepSetting(selectedKey, 1),
+    ArrowLeft: () => stepSelected(-1),
+    ArrowRight: () => stepSelected(1),
     ArrowUp: () => selectRow(-1),
     ArrowDown: () => selectRow(1),
   };
@@ -131,22 +236,20 @@ export function openCharacterScreen(from) {
   show('character');
 }
 
-export const closeCharacterScreen = () => show(openedFrom);
+export function closeCharacterScreen() {
+  if (openedFrom === 'pause') {
+    usePlayersInGame($('name').value);
+  }
+  show(openedFrom);
+}
 
 export function initCharacterScreen() {
-  for (const key of SETTING_KEYS) {
-    rowOf(key)
-      .querySelectorAll('.arrow')
-      .forEach((arrow) =>
-        arrow.addEventListener('click', () => stepSetting(key, Number(arrow.dataset.d))),
-      );
-  }
-  $('look-number').addEventListener('change', (e) =>
-    changeLook({ number: Number(e.target.value) }),
-  );
+  document
+    .querySelectorAll('.looktab')
+    .forEach((tab) => tab.addEventListener('click', () => turnToPage(tab.dataset.page)));
   $('look-name').addEventListener('change', (e) => {
-    $('name').value = cleanName(e.target.value);
-    changeLook({ name: $('name').value });
+    PAGES[openPage].person.changeName(e.target.value);
+    showChange();
   });
   document
     .querySelectorAll('.open-character')

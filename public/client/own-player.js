@@ -1,5 +1,6 @@
 // Copyright (C) 2026 JP Hakoluoto. GPL-3.0-or-later with additional terms, see LICENSE and ADDITIONAL-TERMS.md.
-// What the player's own character looks like. It is remembered in this browser.
+// What the player's own character and the bot teammate look like. Both are remembered in this
+// browser.
 import { cleanLook, isValidSetting } from '../look.js';
 import { cleanName } from '../room.js';
 import { mix } from './colors.js';
@@ -29,28 +30,47 @@ export const TAPES = [
   ['PINK', '#f060a8'],
 ].map(withShade);
 
-const STORAGE_KEY = 'player';
+const OWN_KEY = 'player';
+const TEAMMATE_KEY = 'teammate';
+
+const OWN_NUMBER = 19; // the usual numbers
+const TEAMMATE_NUMBER = 7;
 
 const isCleanName = (value) =>
   typeof value === 'string' && (value === '' || cleanName(value) === value);
 
-function readSaved() {
-  const saved = load(STORAGE_KEY);
+function readSaved(storageKey, defaults) {
+  const saved = load(storageKey);
   const name = isCleanName(saved?.name) ? saved.name : ''; // '' = a random animal
-  return { name, ...cleanLook(saved) };
+  return { name, ...cleanLook(saved, defaults) };
 }
 
-export const ownLook = readSaved();
+export const ownLook = readSaved(OWN_KEY, { number: OWN_NUMBER });
+const teammateLook = readSaved(TEAMMATE_KEY, { number: TEAMMATE_NUMBER });
 
 // Settings that are not possible are left as they were
-export function changeOwnLook(changes) {
+function changeLook(look, storageKey, changes) {
   for (const [key, value] of Object.entries(changes)) {
     const isValid = key === 'name' ? isCleanName(value) : isValidSetting(key, value);
     if (isValid) {
-      ownLook[key] = value;
+      look[key] = value;
     }
   }
-  save(STORAGE_KEY, ownLook);
+  save(storageKey, look);
+}
+
+export const changeOwnLook = (changes) => changeLook(ownLook, OWN_KEY, changes);
+export const changeTeammateLook = (changes) => changeLook(teammateLook, TEAMMATE_KEY, changes);
+
+export const teammateName = () => teammateLook.name;
+
+// Two players of a team cannot have the same number: the teammate gives way
+export function lookOfTeammate() {
+  if (teammateLook.number !== ownLook.number) {
+    return teammateLook;
+  }
+  const number = ownLook.number === TEAMMATE_NUMBER ? OWN_NUMBER : TEAMMATE_NUMBER;
+  return { ...teammateLook, number };
 }
 
 // The part of it that the others in an online game get; the name goes there on its own
