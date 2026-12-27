@@ -86,7 +86,7 @@ async function goFullscreen() {
 
 export function initTeamSelect() {
   document
-    .querySelectorAll('.arrow')
+    .querySelectorAll('#teams .arrow')
     .forEach((arrow) =>
       arrow.addEventListener('click', () =>
         changeTeam(Number(arrow.dataset.side), Number(arrow.dataset.d)),
