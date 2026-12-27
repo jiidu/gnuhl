@@ -136,6 +136,61 @@ test('the bot teammate of a human dashes more than the opponents, and hits', (t)
   assert.ok(counts.hit[1] > 30, JSON.stringify(counts)); // more than one a minute
 });
 
+// Where the teammate ends up when the human stands still with the puck in the attacking zone
+function spotOfTeammate(tactics, human) {
+  const s = startWithTeammateOnPuck({ human, mate: { x: 75, z: 130 } });
+  s.puck.owner = 0;
+  s.players[1].tactics = Sim.cleanTactics(tactics);
+  for (const opponent of [s.players[2], s.players[3]]) {
+    opponent.stun = 100;
+  }
+  play(s, () => Sim.EMPTY, 4);
+  const [, mate] = s.players;
+  const goal = Sim.GOALS[0];
+  return { wide: mate.x - Sim.MID, depth: (mate.z - goal.z) * goal.dir, deflect: mate.deflect };
+}
+
+test('the teammate goes where the tactics say', () => {
+  const human = { x: 35, z: Sim.GOALS[0].z + 55 };
+  for (const name of ['point', 'slot', 'farSide', 'wall', 'backDoor', 'tip']) {
+    const { wide, depth, deflect } = spotOfTeammate({ carrySpot: name }, human);
+    const spot = Sim.SPOTS[name];
+    const apart = Math.hypot(wide - spot.wide, depth - spot.depth);
+    assert.ok(apart < 6, `${name}: ${apart} away`);
+    assert.strictEqual(deflect, name === 'tip', name);
+  }
+  const screen = spotOfTeammate({ carrySpot: 'screen' }, human);
+  assert.ok(screen.wide < -5 && screen.depth < 22, 'the screen is between the puck and the net');
+  assert.strictEqual(screen.deflect, false);
+  const deep = { x: 35, z: Sim.GOALS[0].z + 5 };
+  assert.ok(spotOfTeammate({ carrySpot: 'point', deepSpot: 'tip' }, deep).depth < 20);
+});
+
+// What the teammate does first with the puck, in many tries: a share for each kind of event
+function firstPlays(tactics) {
+  const N = 150;
+  const counts = { pass: 0, wrist: 0, slap: 0 };
+  for (let r = 0; r < N; r++) {
+    const human = { x: 110, z: Sim.GOALS[0].z + 45 };
+    const s = startWithTeammateOnPuck({ human, mate: { x: 50, z: Sim.GOALS[0].z + 50 } });
+    s.players[1].tactics = Sim.cleanTactics(tactics);
+    const first = play(s, () => Sim.EMPTY, 4).find((e) => e.t in counts && e.p === 1);
+    if (first) {
+      counts[first.t]++;
+    }
+  }
+  return { passes: counts.pass / N, shots: (counts.wrist + counts.slap) / N };
+}
+
+test('the teammate passes back, shoots or drives the net as told', (t) => {
+  useFixedRandom(t, 2);
+  assert.ok(firstPlays({ withPuck: 'giveBack' }).passes > 0.8);
+  assert.ok(firstPlays({ withPuck: 'shoot' }).shots > 0.8);
+  assert.ok(firstPlays({ withPuck: 'drive' }).shots > 0.8);
+  assert.ok(firstPlays({ passing: 'often' }).passes > firstPlays({ passing: 'seldom' }).passes);
+  assert.ok(firstPlays({ shooting: 'often' }).shots > firstPlays({ shooting: 'seldom' }).shots);
+});
+
 test('the button is a dash without the puck, also when the teammate has it', () => {
   const s = startWithTeammateOnPuck({ human: { x: 110, z: 200 }, mate: { x: 45, z: 200 } });
   const events = play(s, (f) => ({ ...Sim.EMPTY, shoot: f === 2 }), 0.2);

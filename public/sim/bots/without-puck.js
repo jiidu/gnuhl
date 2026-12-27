@@ -9,6 +9,7 @@ import { bladeOf } from '../state.js';
 import { depthOf, isInZone } from './lanes.js';
 import { PLAY, WITH_HUMAN, spotAt } from './plays.js';
 import { isNear, settleAt, skateTowards, steerVelocity } from './steering.js';
+import { AMOUNT, SPOTS } from './tactics.js';
 
 // How eagerly a bot throws itself in. The teammate of a human does the hard work for him: he hits
 // more, races for loose pucks and dashes back after a carrier who got away. The numbers are chances:
@@ -17,15 +18,20 @@ const USUAL_ENERGY = { hit: 0.2, looseDash: 0.1, chaseDash: 0 };
 const TEAMMATE_ENERGY = { hit: 0.45, looseDash: 0.25, chaseDash: 0.08 };
 const energyOf = ({ mate }) => (mate.bot ? USUAL_ENERGY : TEAMMATE_ENERGY);
 
+// What the tactics do to the chance to take the body
+const HIT_FACTOR = { [AMOUNT.SELDOM]: 0.3, [AMOUNT.NORMAL]: 1, [AMOUNT.OFTEN]: 2 };
+
 const isPass = (puck) => puck.kind === 'pass' || puck.kind === 'saucer';
 
 // ---- The teammate has it ----
+
+const TIP_REACH = 14; // the stick goes down this close to the spot for the tip
 
 // In front of the goalie with the stick down for a tip
 function goToNet(bot) {
   const spot = spotAt(bot.goal, bot.me.i % 2 ? 1 : -1, 4, 13);
   settleAt(bot, spot);
-  bot.input.deflect = isNear(bot, spot, 14);
+  bot.input.deflect = isNear(bot, spot, TIP_REACH);
 }
 
 // Get open on the far lane, ahead of the carrier
@@ -34,12 +40,35 @@ function breakOut(bot, carrier) {
   skateTowards(bot, x, carrier.z - bot.goal.dir * 35, 8);
 }
 
-// The point is the bot's, so the human can go to the net for the tip. When he takes the puck below
-// the goal line, the bot comes into the slot for the pass-out.
+const DEEP = 22; // the human is this close to the goal line, or behind it
+
+function spotInTactics({ me, play }, carrierDepth) {
+  const { carrySpot, deepSpot, returnSpot } = me.tactics;
+  if (carrierDepth < DEEP) {
+    return deepSpot;
+  }
+  return play.isReturned ? returnSpot : carrySpot;
+}
+
+// On the line from the carrier to the net, where the goalie cannot see past the bot
+function spotInShootingLane(bot, carrier, depth) {
+  const share = depth / Math.max(DEEP, depthOf(bot, carrier));
+  return { ...spotAt(bot.goal, 1, 0, depth), x: MID + (carrier.x - MID) * share };
+}
+
+// The human has told the bot where to be, see tactics.js. Usually the point is the bot's, so the
+// human can go to the net for the tip. When he takes the puck below the goal line, the bot comes
+// into the slot for the pass-out.
 function supportHuman(bot, carrier) {
   const farSide = carrier.x < MID ? 1 : -1;
-  const isDeep = depthOf(bot, carrier) < 22;
-  settleAt(bot, isDeep ? spotAt(bot.goal, farSide, 8, 40) : spotAt(bot.goal, farSide, 26, 74));
+  const name = spotInTactics(bot, depthOf(bot, carrier));
+  const { wide, depth, isStickDown, isInShootingLane } = SPOTS[name];
+  const spot = isInShootingLane
+    ? spotInShootingLane(bot, carrier, depth)
+    : spotAt(bot.goal, farSide, wide, depth);
+  bot.ai.spot = name;
+  settleAt(bot, spot);
+  bot.input.deflect = !!isStickDown && isNear(bot, spot, TIP_REACH);
 }
 
 // Where the bot goes in the set play, or null for the front of the net
@@ -113,7 +142,7 @@ function chaseCarrier(bot, carrier) {
   const energy = energyOf(bot);
   // Each time in, decide: take the body, or go for the puck with the stick
   if (apart > 40) {
-    ai.willHit = Math.random() < energy.hit;
+    ai.willHit = Math.random() < energy.hit * HIT_FACTOR[me.tactics.hitting];
   }
   if (ai.willHit || apart > 30) {
     skateIntoCarrier(bot, carrier, apart);
@@ -159,7 +188,8 @@ function playLoosePuck(bot, puck) {
   input.dash = apart > 18 && apart < 40 && Math.random() < energyOf(bot).looseDash;
   const isMates = puck.shooter === mate.i;
   if (isMates && !isPass(puck) && puck.shotT < 1 && depthOf(bot, me) < 35) {
-    input.deflect = true; // the teammate shot: stay set for the tip-in
+    // The teammate shot: stay set for the tip-in, or let it through behind the screen
+    input.deflect = !SPOTS[me.ai.spot]?.isInShootingLane;
   } else if (isMates && isPass(puck) && puck.shotT < 1.5) {
     meetPass(bot, puck);
   } else {

@@ -35,6 +35,7 @@ function startPlay(s, carrier) {
     second: mate.i,
     startedAt: s.t,
     passes: 0,
+    isReturned: false, // with a human: the bot has passed it back in the attacking zone
     side: carrier.x < MID ? -1 : 1, // the wing it goes down
   };
 }

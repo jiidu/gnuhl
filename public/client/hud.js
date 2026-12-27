@@ -4,7 +4,7 @@ import { $, setText } from './dom.js';
 import { lookOf } from './looks.js';
 import { host } from './net/host.js';
 import { ping } from './net/online.js';
-import { game } from './state.js';
+import { game, teammateSlot } from './state.js';
 import { CHAPTER_COUNT, story } from './story.js';
 import { TEAMS, teamOf } from './teams.js';
 
@@ -13,7 +13,7 @@ const NUMBERS = [19, 7, 2, 11]; // the usual jersey numbers by slot
 // A customized player has the number he has chosen. If it is his bot teammate's usual one, the
 // teammate takes his instead.
 export function jerseyNumber(slot) {
-  const mateSlot = slot ^ 1; // 0 and 1, 2 and 3
+  const mateSlot = teammateSlot(slot);
   const isTaken = lookOf(mateSlot)?.number === NUMBERS[slot];
   return lookOf(slot)?.number ?? NUMBERS[isTaken ? mateSlot : slot];
 }

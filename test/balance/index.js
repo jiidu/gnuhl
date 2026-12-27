@@ -6,6 +6,7 @@ for (const name of [
   'bots',
   'rush',
   'teampass',
+  'tactics',
   'tip',
   'onetimer',
   'feed',

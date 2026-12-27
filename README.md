@@ -40,9 +40,19 @@ Open **http://localhost:3000**.
 - **Multiplayer**: host a game for your friends in your browser tab, or join one from the list.
   See [Playing with friends](#playing-with-friends).
 
-**My player** on the title screen is your own character: gnu, human or penguin, the colour of the skin,
-fur or feathers, the stick, the tape on its blade, the number and the name. It is remembered in the
-browser. In multiplayer the others see it too.
+**My players** on the title screen has your own character and your bot teammate: gnu, human or penguin,
+the colour of the skin, fur or feathers, the stick, the tape on its blade, the number and the name.
+They are remembered in the browser. In multiplayer the others see your own character too.
+
+**His tactics** on the same screen tells the teammate how to play in single player and in the story:
+
+- how often he passes to you, shoots and hits
+- a set play for the attacking zone: point shot, tip-in, screen, cross-ice, give and go, or free play
+- or a play of your own: where he goes when you have the puck, when you take it deep and when he has
+  passed it back (blue line, slot, far side, boards, back door, or the front of the net for a tip or a
+  screen), and what he does with the puck (his own call, pass back, shoot, or drive the net)
+
+You can also change them in the middle of a game: **Esc**, then **My players**.
 
 `npm run build` makes a single-file version, `dist/gnuhl.html`, that works without a server (bots only).
 Teams use real city names with made-up nicknames and their colours only. GnuHL is not affiliated
@@ -90,8 +100,8 @@ back first and then flick for a slapshot. **A** = the button, **II** = pause.
 
 **Scoring.** A plain shot the goalie sees is nearly always saved. Goals come from a dangle (deke the
 goalie and shoot where he left), a tip-in, a one-timer off a cross-ice pass, or a shot through a
-screen in front of him. Your bot teammate decides itself when to pass: get
-open and it finds you. It goes to the blue line when you carry the puck in: pass it back and go to
+screen in front of him. Unless you give it other
+[tactics](#running), your bot teammate decides itself when to pass: get open and it finds you. It goes to the blue line when you carry the puck in: pass it back and go to
 the net, where your stick is down for the tip by itself. It often waits for you to get there.
 
 ## Features

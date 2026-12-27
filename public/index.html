@@ -694,8 +694,39 @@
       #story-result:empty {
         display: none;
       }
+      .looktabs {
+        display: flex;
+        gap: 6px;
+        margin: 0 10px;
+        padding: 2px;
+        border: 2px solid transparent;
+      }
+      .looktabs.sel,
+      .lookrow.sel {
+        border-color: var(--yellow);
+      }
+      .looktab {
+        flex: 1;
+        min-height: 36px;
+        font: inherit;
+        font-size: 10px;
+        color: var(--silver);
+        background: rgba(0, 0, 0, 0.35);
+        border: 3px solid #000;
+        cursor: pointer;
+      }
+      .looktab:hover,
+      .looktab:focus-visible {
+        color: var(--yellow);
+        outline: none;
+      }
+      .looktab[aria-pressed='true'] {
+        color: var(--yellow);
+        background: var(--blue);
+      }
       .lookbox {
         display: flex;
+        flex-wrap: wrap;
         gap: 14px;
         align-items: center;
         padding: 0 14px;
@@ -720,7 +751,8 @@
       }
       .lookrow {
         display: grid;
-        grid-template-columns: 100px 40px 120px 40px;
+        grid-template-columns: minmax(0, 100px) 40px minmax(0, 120px) 40px;
+        line-height: 1.4;
         align-items: center;
         gap: 6px;
         padding: 4px 8px;
@@ -728,8 +760,15 @@
         color: var(--silver);
         border: 2px solid transparent;
       }
-      .lookrow.sel {
-        border-color: var(--yellow);
+      .lookrows.tactics .lookrow {
+        grid-template-columns: minmax(0, 162px) 40px minmax(0, 146px) 40px;
+        padding: 0 8px;
+      }
+      .lookplay {
+        flex: 1 1 200px;
+        min-width: 0;
+        border: 3px solid #000;
+        image-rendering: pixelated;
       }
       .lookvalue {
         font: inherit;
@@ -1538,7 +1577,7 @@
               GNUTV <span class="soon">BOTS VS BOTS</span>
             </button>
             <button class="opt big" id="btn-multi">MULTIPLAYER</button>
-            <button class="opt big open-character" data-from="menu">MY PLAYER</button>
+            <button class="opt big open-character" data-from="menu">MY PLAYERS</button>
           </div>
           <div id="status" role="status"></div>
           <div class="foot">
@@ -1596,7 +1635,7 @@
           /></label>
           <div class="btnrow">
             <button class="opt" id="btn-back">BACK</button>
-            <button class="opt open-character" data-from="teams">MY PLAYER</button>
+            <button class="opt open-character" data-from="teams">MY PLAYERS</button>
             <button class="opt start" id="btn-start">FACE OFF!</button>
           </div>
           <div class="hint">← → CHANGE TEAM · ↑ ↓ HOME / AWAY · ENTER FACE OFF · ESC BACK</div>
@@ -1624,7 +1663,7 @@
           <div class="btnrow">
             <button class="opt" id="btn-story-back">BACK</button>
             <button class="opt" id="btn-story-restart">START OVER</button>
-            <button class="opt open-character" data-from="story">MY PLAYER</button>
+            <button class="opt open-character" data-from="story">MY PLAYERS</button>
             <button class="opt start" id="btn-story-start">FACE OFF!</button>
           </div>
         </div>
@@ -1633,52 +1672,24 @@
       <!-- The player's own character -->
       <div id="character" class="screen" hidden>
         <div class="win lookwin">
-          <h2>MY PLAYER</h2>
+          <h2>MY PLAYERS</h2>
+          <div class="looktabs" id="look-tabs">
+            <button class="looktab" data-page="me">ME</button>
+            <button class="looktab" data-page="teammate">TEAMMATE</button>
+            <button class="looktab" data-page="tactics">HIS TACTICS</button>
+          </div>
           <div class="lookbox">
-            <div class="lookpreview" aria-hidden="true">
+            <div class="lookpreview" id="look-figures" aria-hidden="true">
               <canvas id="look-front" width="40" height="35"></canvas>
               <canvas id="look-back" width="40" height="35"></canvas>
             </div>
-            <div class="lookrows">
-              <div class="lookrow" data-setting="character">
-                <span>CHARACTER</span>
-                <button class="arrow" data-d="-1" aria-label="Previous">◀</button>
-                <b class="lookvalue"></b>
-                <button class="arrow" data-d="1" aria-label="Next">▶</button>
-              </div>
-              <div class="lookrow" data-setting="tone">
-                <span id="look-tone-label">SKIN</span>
-                <button class="arrow" data-d="-1" aria-label="Previous">◀</button>
-                <b class="lookvalue"></b>
-                <button class="arrow" data-d="1" aria-label="Next">▶</button>
-              </div>
-              <div class="lookrow" data-setting="stick">
-                <span>STICK</span>
-                <button class="arrow" data-d="-1" aria-label="Previous">◀</button>
-                <b class="lookvalue"></b>
-                <button class="arrow" data-d="1" aria-label="Next">▶</button>
-              </div>
-              <div class="lookrow" data-setting="tape">
-                <span>TAPE</span>
-                <button class="arrow" data-d="-1" aria-label="Previous">◀</button>
-                <b class="lookvalue"></b>
-                <button class="arrow" data-d="1" aria-label="Next">▶</button>
-              </div>
-              <div class="lookrow" data-setting="number">
-                <label for="look-number">NUMBER</label>
-                <button class="arrow" data-d="-1" aria-label="Previous">◀</button>
-                <input
-                  id="look-number"
-                  class="lookvalue"
-                  inputmode="numeric"
-                  maxlength="2"
-                  autocomplete="off"
-                />
-                <button class="arrow" data-d="1" aria-label="Next">▶</button>
-              </div>
-            </div>
+            <canvas class="lookplay" id="look-play" width="150" height="112" hidden></canvas>
+            <div class="lookrows" id="look-rows"></div>
           </div>
-          <label class="namerow"
+          <div class="hint" id="look-play-hint" hidden>
+            WHERE HE GOES IN THE ATTACKING ZONE · SINGLE PLAYER AND STORY
+          </div>
+          <label class="namerow" id="look-name-row"
             >NAME <input id="look-name" maxlength="12" autocomplete="off"
           /></label>
           <div class="btnrow"><button class="opt start" id="btn-look-done">DONE</button></div>
@@ -1746,6 +1757,9 @@
           <h2>PAUSED</h2>
           <div class="opts" id="opts-pause">
             <button class="opt" id="btn-resume">RESUME</button>
+            <button class="opt open-character" id="btn-pause-players" data-from="pause">
+              MY PLAYERS
+            </button>
             <button class="opt" id="btn-quit">QUIT TO TITLE</button>
             <button class="opt snd" data-kind="sound">SOUND: ON</button>
             <button class="opt mus" data-kind="music">MUSIC: ON</button>

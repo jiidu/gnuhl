@@ -44,7 +44,11 @@ const SCREENS = {
     refreshServers();
   },
   dialog: () => focus($('btn-close')), // the controls and about windows
-  pause: () => focusFirstOption('opts-pause'),
+  pause() {
+    // Only a game against bots has a teammate to give orders to
+    $('btn-pause-players').hidden = game.mode !== 'local';
+    focusFirstOption('opts-pause');
+  },
   stats: () => focusFirstOption('opts-stats'),
   intro() {},
 };

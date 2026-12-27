@@ -6,6 +6,7 @@
 // Names used in the state: x, z = place; vx, vz = velocity; fx, fz = the way a player faces (a
 // vector of length 1); ...T = seconds left of something; ...Cd = seconds until it can be done again.
 import { pickBotNames } from './bot-names.js';
+import { cleanTactics } from './bots/tactics.js';
 import { GOALS, L, MID } from './rink.js';
 
 const FACEOFF_SECONDS = 1.2;
@@ -33,6 +34,7 @@ const newMind = () => ({
   lastInput: null,
   hadPuck: false,
   gotPuckAt: -1, // game time, -1 = does not have it
+  spot: '', // where it is on its way to help a human, a key of SPOTS in bots/tactics.js
   waitsForTip: false, // holds the puck until its human teammate is in front of the net
   windupT: -1, // holding the button for a shot
   passT: 0, // holding the button for a pass
@@ -68,6 +70,7 @@ function newPlayer(slot) {
     fz: forwards,
     prev: {}, // the buttons in the last step
     ai: newMind(),
+    tactics: cleanTactics(null), // the usual ones; a game may give a bot others after createState
     helmet: true,
     stun: 0, // seconds left on the ice after a hit
 
