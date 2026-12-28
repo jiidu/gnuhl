@@ -196,6 +196,10 @@ the server's name, version and player counts as JSON.
 - No matchmaking yet.
 - Touch controls are new and still a work in progress.
 
+## Contributing
+
+Ideas, code and media are all welcome! I make my projects in the hope that others will enjoy them and find them useful too, so feel free to join in. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+
 ## License
 
 GnuHL is free software: **GNU General Public License version 3 or later**, with additional
