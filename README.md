@@ -9,7 +9,7 @@
 > Touch controls for phones and tablets are a work in progress: you can play, but it is not the
 > best experience yet.
 
-**Open source hockey by JP Hakoluoto.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
+**Open source hockey.** Slow, heavy, violent 2-on-2 hockey in the browser with NES/16-bit pixel art.
 First to three goals wins. The game is about the feel: beautiful goals, dekes, saucer passes, tip-ins,
 big saves and bone-crushing hits. The players are gnus in six fur colours ("Players: humans" on the
 title screen switches to human players), and penguins play for the teams with a bird or wings in their
@@ -202,7 +202,7 @@ Ideas, code and media are all welcome! I make my projects in the hope that other
 
 ## License
 
-GnuHL is free software: **GNU General Public License version 3 or later**, with additional
+GnuHL is free software, copyright (C) 2026 [JP Hakoluoto](https://github.com/jiidu): **GNU General Public License version 3 or later**, with additional
 terms under section 7 (see `LICENSE`, `ADDITIONAL-TERMS.md` and `NOTICE`). In short:
 
 - You may use, study, change and share GnuHL; forks and copies must stay under the same
