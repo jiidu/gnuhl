@@ -4,6 +4,10 @@ GnuHL uses [semantic versioning](https://semver.org): the last number grows with
 changes (0.1.0 → 0.1.1 → 0.1.2), the middle one with bigger new features (0.1.x → 0.2.0).
 Raise it with `npm run version:patch` (or `version:minor`) and add a line here.
 
+## 0.4.22
+
+- The link to more games by me goes to the new page, Jiidu's Workshop.
+
 ## 0.4.21
 
 - **My players**: also your bot teammate has a character, colours, a stick, a number and a name of
