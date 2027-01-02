@@ -15,7 +15,7 @@ big saves and bone-crushing hits. The players are gnus in six fur colours ("Play
 title screen switches to human players), and penguins play for the teams with a bird or wings in their
 name or logo, like the Pittsburgh Tux. Goalies are AI-controlled and empty slots are filled with bots.
 
-More games by me: [jiidusoft](https://jiidu.github.io/games/).
+More games by me: [Jiidu's Workshop](https://jiidu.github.io/workshop/#games).
 
 <p align="center"><img src="docs/gameplay.png" width="60%" alt="Gameplay: gnus on the ice in GnuTV"> <img src="docs/title.png" width="35%" alt="Title screen"></p>
 
