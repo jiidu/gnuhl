@@ -39,6 +39,7 @@ const json = (body, status = 200, extra = {}) =>
 // Printable text only, trimmed to a length
 const clean = (s, n) =>
   String(s ?? '')
+    // eslint-disable-next-line no-control-regex -- taking the control characters out is the point
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
     .trim()
     .slice(0, n);
@@ -272,7 +273,9 @@ export class Game extends DurableObject {
     const a = ws.deserializeAttachment() || {};
     try {
       ws.close();
-    } catch {}
+    } catch {
+      // the other side had already closed it
+    }
     if (a.role === 'host') {
       const info = await this.ctx.storage.get('info');
       if (info) {
@@ -281,7 +284,9 @@ export class Game extends DurableObject {
       for (const p of this.ctx.getWebSockets('peer')) {
         try {
           p.close(4004, 'host left');
-        } catch {}
+        } catch {
+          // this player had already left
+        }
       }
     } else if (a.role === 'peer') {
       const h = this.ctx.getWebSockets('host')[0];
